@@ -1,0 +1,11 @@
+JungleDesktop.exe
+JungleDesktop-v*.zip
+*.log
+*.lnk
+recovery/
+verification/
+driver/*.dll
+driver/*.cat
+driver/*.inf
+driver/*.exe
+tools/ffmpeg.exe

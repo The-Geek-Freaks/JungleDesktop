@@ -1,0 +1,16 @@
+[
+  {
+    "url": "https://github.com/VirtualDrivers/Virtual-Display-Driver/releases/tag/26.12.3",
+    "archiveSha256": "9238068c6288e05445381e7bfb111d71e1a554d44f5f9293d5156d181c83c066",
+    "signer": "SignPath Foundation",
+    "version": "26.12.3",
+    "name": "Virtual Display Driver"
+  },
+  {
+    "url": "https://github.com/nefarius/nefcon/releases/tag/v1.21.1",
+    "archiveSha256": "28292f4b1417484db6ad23c47ffc18ea99d3de3bdb3bbbe60c8ed11703a3780a",
+    "signer": "Nefarius Software Solutions e.U.",
+    "version": "1.21.1",
+    "name": "NefCon"
+  }
+]

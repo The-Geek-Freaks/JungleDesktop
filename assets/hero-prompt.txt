@@ -1,0 +1,9 @@
+Generated with the built-in image generation tool on 2026-12-03.
+Conceptual illustration; not a photograph, screenshot, or performance claim.
+
+Use case: ads-marketing / stylized product illustration.
+Create a premium, striking GitHub README hero banner for an open-source Windows utility called JungleDesktop. Landscape wide composition, approximately 2.4:1 aspect ratio, high resolution. This is a conceptual illustration, not a purported photograph or screenshot.
+Scene: an elegantly rendered black workstation monitor, with a much smaller slim black ultra-wide USB strip display underneath. The strip screen has about a 4.15:1 width-to-height ratio. A continuous desktop window motif visually travels from the main monitor down onto the strip display, explaining that a former telemetry panel becomes extra Windows desktop space. Show clean abstract application windows, a small code editor and a music control card on the strip, no tiny fake readable text. Give the hardware enough negative space and convincing proportions.
+Art direction: sharp editorial 3D illustration, matte graphite, warm off-white typography, restrained acid-green accent, subtle amber highlights. Clean composition, crisp silhouettes, refined studio lighting, tiny controlled bloom only on screens, no purple gradients, no rainbow RGB, no clutter, no glossy floating blobs. Dark nearly black background with subtle jungle-leopard spot texture limited to one corner as an understated graphic motif.
+Text, exact: large clear title "JungleDesktop". Smaller clear line "Your USB panel. A real Windows desktop." Optional small byline "THE GEEK FREAKS". All English spelling exact. Keep text readable at GitHub README width.
+Do NOT include any FPS or Hz number, performance guarantee, certification badge, Windows logo, manufacturer logo, watermarks or invented supported models. This must feel like a distinctive open-source hardware project, not a generic AI landing-page template.
