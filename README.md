@@ -8,7 +8,7 @@ That little display showing CPU temperatures can do more. **JungleDesktop turns 
 
 [![Build](https://github.com/The-Geek-Freaks/JungleDesktop/actions/workflows/build.yml/badge.svg)](https://github.com/The-Geek-Freaks/JungleDesktop/actions/workflows/build.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE) [![Windows](https://img.shields.io/badge/platform-Windows%20x64-0078D6)](https://github.com/The-Geek-Freaks/JungleDesktop)
 
-**[Download JungleDesktop v0.1.1 for Windows](https://github.com/The-Geek-Freaks/JungleDesktop/releases/tag/v0.1.1)** · [Quick start](#quick-start) · [Compatibility](#compatibility)
+**[Download JungleDesktop v0.1.2 for Windows](https://github.com/The-Geek-Freaks/JungleDesktop/releases/tag/v0.1.2)** · [Quick start](#quick-start) · [Compatibility](#compatibility)
 
 **[Get the Jungle Leopard display on Amazon.de ↗](https://www.amazon.de/dp/B0G1YBL3GQ?tag=theg08-21)** — affiliate link. As an Amazon Associate, The Geek Freaks earns from qualifying purchases. Check the [tested model and firmware](#compatibility) before installing; a retail listing does not guarantee a particular hardware revision.
 
@@ -43,15 +43,17 @@ Windows x64, the .NET Framework 4.x runtime, and a free USB connection to the di
 
 ## Performance: three different numbers
 
-In the tested setup, Windows reported the **virtual monitor at 120 Hz**, while a moving test measured **85.82 completed USB JPEG frames per second**. The physical panel's actual refresh rate and ability to display more than 60 distinct frames per second remain **unknown**. [Measurement notes](docs/performance.md) explain the test and its limits.
+The recommended default is now **50 paced USB frames/s**, with a separate WGC capture target of at least 60 FPS. The sender selects the newest available picture after waiting and never sends catch-up bursts. On the tested panel, the operator reported less tearing and less perceived delay with this profile. It is not panel VSync, and it does not claim to eliminate LCD pixel trails.
+
+Windows can report the **virtual monitor at 120 Hz**. Earlier throughput tests reached **85.82 USB JPEG frames/s**, but a high write count does not prove smooth motion or physical refresh. The physical panel's actual presentation rate remains unmeasured. [Measurement notes](docs/performance.md) separate these values and document the pacing comparison.
 
 ## Quick start
 
-1. Download the [v0.1.1 release](https://github.com/The-Geek-Freaks/JungleDesktop/releases/tag/v0.1.1), extract it to a permanent folder, and connect the display.
+1. Download the [v0.1.2 release](https://github.com/The-Geek-Freaks/JungleDesktop/releases/tag/v0.1.2), extract it to a permanent folder, and connect the display.
 2. In PowerShell from that folder, run `powershell -NoProfile -ExecutionPolicy Bypass -File .\Get-Dependencies.ps1`. It downloads the two pinned driver archives, verifies SHA-256 and expected signatures, and stores the extracted files under your local app data. Internet is needed for this step.
 3. Run `Setup-Monitor.cmd` and accept the Windows administrator prompt. It installs the virtual display driver only if no existing installation or configuration is detected. If a reboot is requested, restart Windows.
 4. Run `powershell -NoProfile -ExecutionPolicy Bypass -File .\Configure-Monitor.ps1 -Apply` to place the 1920 × 462 virtual monitor centered below the primary display at 120 Hz. Use Windows display settings to arrange it differently afterward. Running the script without `-Apply` only reports displays.
-5. Launch `JungleDesktop.exe`, select the virtual screen and display, and start. Choose WGC, rotation 270°, and a target of 120 FPS for the tested setup. Minimize to the tray; exit from the window or tray to release USB. Drag a window below the primary monitor to reach the extended desktop.
+5. Launch `JungleDesktop.exe`, select the virtual screen and display, and start. Choose WGC, rotation 270°, and **USB FPS limit 50** for the tested setup. Existing saved settings are preserved, so users upgrading from an earlier 120-FPS configuration should change the limit explicitly. Minimize to the tray; exit from the window or tray to release USB. Drag a window below the primary monitor to reach the extended desktop.
 
 Optional: run `Enable-Autostart.ps1` to add a shortcut for the **current user at sign-in**, not at machine boot. Startup can wait up to 120 seconds for the display. `Disable-Autostart.ps1` removes that shortcut. Neither script needs administrator rights.
 
@@ -62,6 +64,7 @@ Optional: run `Enable-Autostart.ps1` to add a shortcut for the **current user at
 - **No WGC capture:** check the FFmpeg executable and `ffmpeg -filters` for `gfxcapture`. Select GDI if your FFmpeg build lacks it. Protected video content can be excluded by Windows.
 - **USB busy or disconnected:** exit the manufacturer app before starting JungleDesktop. If a cable or topology changes, refresh the selection and start again. Exit JungleDesktop before opening the manufacturer app.
 - **Unexpected orientation or position:** use 270° for the tested unit; move the virtual monitor in Windows display settings. JPEG compression can soften small colored text.
+- **Tearing or trailing:** start with the paced 50-FPS profile. Lowering only the capture limit was not enough in the reported case. The USB sender has no confirmed panel-VSync feedback, and LCD pixel response can still cause trails. The status shows a rolling two-second USB rate; zero during an unchanged desktop can be normal.
 - **Startup:** check the current user's Startup folder and sign-in session. A startup shortcut cannot run before login.
 
 ## Uninstall

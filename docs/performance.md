@@ -1,5 +1,25 @@
 # Performance: virtual refresh, USB throughput and physical refresh
 
+## v0.1.2: steadier output instead of maximum send rate
+
+The default USB limit is now 50 FPS. A monotonic sender deadline spaces successful write starts, waits before selecting the newest pending JPEG, and never catches up with a burst after a delay. WGC captures at `min(120, max(USB limit, 60))` so a 50-FPS sender can choose recent frames from a separate 60-FPS source. Obsolete pending pictures are replaced; the app does not build a FIFO of old frames or repeat pictures to inflate FPS.
+
+The operator reported tearing, pixel trails and whole-image delay. Lowering only the old capture limit to 50 FPS did not visibly help. After the pacing change, the operator reported **less tearing and less perceived delay**. This is a visual observation on one panel, not an instrumented capture-to-glass latency measurement or proof that pixel trails were eliminated.
+
+With the same moving test pattern, 12-second measurements were:
+
+| Profile | Sent FPS over run | Minimum write gap | 95th-percentile gap | Maximum gap |
+| --- | ---: | ---: | ---: | ---: |
+| Previous 120-FPS capture target, immediate sends | 59.52 | 6.99 ms | 29.22 ms | 37.44 ms |
+| Previous capture limit reduced to 50 | 42.90 | 19.08 ms | 26.16 ms | 46.50 ms |
+| New paced USB limit 50, WGC capture target 60 | 46.00 | 20.16 ms | 21.54 ms | 34.30 ms |
+
+The last run replaced 92 obsolete pending pictures and completed 556 USB frames without a write error. Completed-JPEG-arrival-to-write age averaged about 8.09 ms; that waiting is part of selecting a recent frame for a scheduled write. The earlier immediate sender averaged about 0.047 ms at this measurement point, so these measurements did not establish a substantial application-slot backlog as the original cause of perceived lag. They do not measure prior WGC/encoding time or the panel's internal queue.
+
+The new fields are `rollingUsbFps` (successful writes in the last two seconds, divided by two), write-gap statistics over up to the latest 4,096 intervals, cumulative WGC JPEG-arrival age, and an adaptive re-encode count. Idle periods legitimately affect gap and lifetime statistics; compare them using a moving scene. Source capture, USB write rate, and panel refresh remain distinct. No firmware or display-controller setting was changed.
+
+## Earlier throughput measurements
+
 These three values describe different stages of the display path:
 
 | Value | Meaning | Evidence for the tested device |
@@ -18,9 +38,9 @@ Earlier implementations on this workstation measured 48.99 USB frames/s with seq
 
 ## Interpreting the status
 
-`measuredFps` is completed USB JPEG writes divided by elapsed streaming time. `sourceFps` counts parsed source frames. `dropped` counts application-side pending frames replaced by newer frames; it does not count unobservable losses inside the display.
+`measuredFps` is completed USB JPEG writes divided by elapsed streaming time. The GUI now uses `rollingUsbFps` for a current two-second rate. `sourceFps` counts parsed source frames. `dropped` counts application-side pending frames replaced by newer frames; it does not count unobservable losses inside the display.
 
-WGC can stop producing new frames when the desktop is unchanged. The application sends keepalives while waiting. A falling average on an idle desktop is therefore not a failed USB link. The status currently reports the average since streaming began.
+WGC can stop producing new frames when the desktop is unchanged. The application sends keepalives while waiting. A falling average or a zero rolling rate on an idle desktop is therefore not a failed USB link. JSON preserves the average since streaming began alongside the rolling rate.
 
 For WGC, capture and original JPEG encoding happen together inside FFmpeg. `encodeMs` measures only additional adaptive recompression when needed. Zero capture/rotation timings in this mode do not mean those operations are free.
 
