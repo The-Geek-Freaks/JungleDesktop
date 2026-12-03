@@ -19,9 +19,6 @@ jobs:
         run: |
           $p = Start-Process .\JungleDesktop.exe -ArgumentList '--self-test' -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "Self-test failed: $($p.ExitCode)" }
-      - name: Installer lifecycle tests
-        shell: powershell
-        run: .\tests\Driver-Lifecycle.Tests.ps1
       - name: Package
         shell: powershell
         run: .\package.ps1

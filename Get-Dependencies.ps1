@@ -25,4 +25,12 @@ try {
  New-Item -ItemType Directory -Path $target -Force | Out-Null
  foreach($name in $files.Keys){Copy-Item -LiteralPath $files[$name] -Destination (Join-Path $target $name) -Force}
  Write-Host "Verified dependencies saved to $target"
-} finally {if(Test-Path -LiteralPath $temp){Remove-Item -LiteralPath $temp -Recurse -Force}}
+} finally {
+ if(Test-Path -LiteralPath $temp){
+  $resolved=[IO.Path]::GetFullPath($temp)
+  $allowed=[IO.Path]::GetFullPath([IO.Path]::GetTempPath()).TrimEnd('\')+'\'
+  $entry=Get-Item -LiteralPath $resolved
+  if(-not $resolved.StartsWith($allowed,[StringComparison]::OrdinalIgnoreCase) -or $entry.Name -notmatch '^JungleDesktop-[0-9a-f]{32}$' -or ($entry.Attributes -band [IO.FileAttributes]::ReparsePoint)){throw 'Refusing cleanup outside the owned download directory.'}
+  Remove-Item -LiteralPath $resolved -Recurse -Force
+ }
+}
