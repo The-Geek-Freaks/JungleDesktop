@@ -10,6 +10,8 @@ That little display showing CPU temperatures can do more. **JungleDesktop turns 
 
 **[Download JungleDesktop v0.1.1 for Windows](https://github.com/The-Geek-Freaks/JungleDesktop/releases/tag/v0.1.1)** · [Quick start](#quick-start) · [Compatibility](#compatibility)
 
+**[Get the Jungle Leopard display on Amazon.de ↗](https://www.amazon.de/dp/B0G1YBL3GQ?tag=theg08-21)** — affiliate link. As an Amazon Associate, The Geek Freaks earns from qualifying purchases. Check the [tested model and firmware](#compatibility) before installing; a retail listing does not guarantee a particular hardware revision.
+
 ## From a status panel to extra screen space
 
 ![Conceptual before-and-after comparison: a USB status display showing system statistics becomes a place for a Windows application window](assets/before-after.png)
