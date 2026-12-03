@@ -229,36 +229,18 @@ namespace JungleDesktop {
    foreach(Capture slot in slots)slot.Dispose();
   }
  }
+ sealed class BlockJpegReader : IDisposable {
+ const int Limit=2*1024*1024; readonly Stream source; readonly byte[] input=new byte[65536]; int pos,end; readonly MemoryStream output=new MemoryStream();
+ public BlockJpegReader(Stream s){source=s;}
+ void Fill(){if(pos==end){end=source.Read(input,0,input.Length);pos=0;if(end<=0)throw new EndOfStreamException("JPEG stream ended");}}
+ void Add(int offset,int count){if(output.Length+count>Limit)throw new IOException("JPEG source frame exceeds 2 MiB");output.Write(input,offset,count);}
+ int Next(){Fill();Add(pos,1);return input[pos++];}
+ void Copy(int count){while(count>0){Fill();int n=Math.Min(count,end-pos);Add(pos,n);pos+=n;count-=n;}}
+ void Scan(){while(true){Fill();int marker=Array.IndexOf(input,(byte)255,pos,end-pos);int n=marker<0?end-pos:marker-pos+1;Add(pos,n);pos+=n;if(marker>=0)return;}}
+ public byte[] Read(){output.SetLength(0);output.Position=0;if(Next()!=255||Next()!=216)throw new IOException("JPEG SOI missing");bool scan=false;while(true){int marker;if(scan){Scan();do{marker=Next();}while(marker==255);if(marker==0||(marker>=0xd0&&marker<=0xd7))continue;if(marker==0xd9)return output.ToArray();scan=false;}else{if(Next()!=255)throw new IOException("JPEG marker missing");do{marker=Next();}while(marker==255);if(marker==0xd9)return output.ToArray();}if(marker==0xd8||marker==1||(marker>=0xd0&&marker<=0xd7))continue;int len=(Next()<<8)|Next();if(len<2)throw new IOException("Invalid JPEG segment");Copy(len-2);if(marker==0xda)scan=true;}}
+ public void Dispose(){output.Dispose();}
+}
  static class JpegStream {
-  static int Next(Stream stream, MemoryStream result) {
-   int b=stream.ReadByte(); if(b<0)throw new EndOfStreamException("JPEG stream ended");
-   if(result.Length>=2*1024*1024)throw new IOException("JPEG source frame exceeds 2 MiB");
-   result.WriteByte((byte)b); return b;
-  }
-  public static byte[] Read(Stream stream) {
-   using(var data=new MemoryStream()) {
-    if(Next(stream,data)!=255 || Next(stream,data)!=216)throw new IOException("JPEG SOI missing");
-    bool scan=false;
-    while(true) {
-     int marker;
-     if(scan) {
-      int b=Next(stream,data); if(b!=255)continue;
-      do { marker=Next(stream,data); } while(marker==255);
-      if(marker==0 || (marker>=0xd0&&marker<=0xd7))continue;
-      if(marker==0xd9)return data.ToArray();
-      scan=false;
-     } else {
-      if(Next(stream,data)!=255)throw new IOException("JPEG marker missing");
-      do { marker=Next(stream,data); } while(marker==255);
-      if(marker==0xd9)return data.ToArray();
-     }
-     if(marker==0xd8 || marker==1 || (marker>=0xd0&&marker<=0xd7))continue;
-     int length=(Next(stream,data)<<8)|Next(stream,data); if(length<2)throw new IOException("Invalid JPEG segment");
-     for(int i=2;i<length;i++)Next(stream,data);
-     if(marker==0xda)scan=true;
-    }
-   }
-  }
   public static void Validate(byte[] frame) {
    Capture.CheckJpeg(frame);
    int i=2; while(i+9<frame.Length) {
@@ -271,11 +253,28 @@ namespace JungleDesktop {
    }
    throw new IOException("JPEG dimensions missing");
   }
+  sealed class Fragmented : Stream {
+   readonly Stream source; readonly int max;
+   public Fragmented(byte[] bytes,int size){source=new MemoryStream(bytes);max=size;}
+   public override int Read(byte[] b,int o,int c){return source.Read(b,o,Math.Min(c,max));}
+   public override bool CanRead{get{return true;}} public override bool CanSeek{get{return false;}} public override bool CanWrite{get{return false;}}
+   public override long Length{get{throw new NotSupportedException();}} public override long Position{get{throw new NotSupportedException();}set{throw new NotSupportedException();}}
+   public override void Flush(){} public override long Seek(long x,SeekOrigin y){throw new NotSupportedException();} public override void SetLength(long x){throw new NotSupportedException();} public override void Write(byte[] x,int y,int z){throw new NotSupportedException();}
+   protected override void Dispose(bool disposing){if(disposing)source.Dispose();base.Dispose(disposing);}
+  }
+  static bool Equal(byte[] a,byte[] b){if(a.Length!=b.Length)return false;for(int i=0;i<a.Length;i++)if(a[i]!=b[i])return false;return true;}
+  static void Reject(byte[] data) { bool rejected=false;using(var input=new Fragmented(data,3))using(var reader=new BlockJpegReader(input)){try{reader.Read();}catch(IOException){rejected=true;}}if(!rejected)throw new Exception("Invalid JPEG accepted"); }
   public static void SelfTest() {
-   byte[] fixture={255,216,255,225,0,6,255,217,1,2,255,218,0,2,42,255,0,217,255,208,3,255,217};
-   using(var ms=new MemoryStream(fixture)) { byte[] parsed=Read(ms); if(parsed.Length!=fixture.Length)throw new Exception("JPEG parser truncated segment or scan"); }
-   bool rejected=false; try { Read(new MemoryStream(new byte[]{255,216,255,225,0,1})); } catch(IOException) { rejected=true; }
-   if(!rejected)throw new Exception("JPEG malformed segment accepted");
+   byte[] fixture={255,216,255,225,0,6,255,217,1,2,255,218,0,2,42,255,0,217,255,208,3,255,255,217};
+   byte[] real;using(var bitmap=new Bitmap(462,1920))real=Capture.Jpeg(bitmap);
+   byte[] concatenated=new byte[real.Length*2+fixture.Length];Buffer.BlockCopy(real,0,concatenated,0,real.Length);Buffer.BlockCopy(fixture,0,concatenated,real.Length,fixture.Length);Buffer.BlockCopy(real,0,concatenated,real.Length+fixture.Length,real.Length);
+   foreach(int fragment in new int[]{1,2,3,7,64,4096})using(var input=new Fragmented(concatenated,fragment))using(var reader=new BlockJpegReader(input)){
+    if(!Equal(reader.Read(),real)||!Equal(reader.Read(),fixture)||!Equal(reader.Read(),real))throw new Exception("JPEG fragmented concatenation: "+fragment);
+   }
+   Reject(new byte[]{255,216,255,225,0,1});Reject(new byte[]{255,216,255,218,0,2,1,255});
+   byte[] exact=new byte[2*1024*1024];exact[0]=255;exact[1]=216;exact[2]=255;exact[3]=218;exact[4]=0;exact[5]=2;exact[exact.Length-2]=255;exact[exact.Length-1]=217;
+   using(var input=new MemoryStream(exact))using(var reader=new BlockJpegReader(input)){if(!Equal(reader.Read(),exact))throw new Exception("JPEG exact size limit");}
+   byte[] oversized=new byte[exact.Length+1];Buffer.BlockCopy(exact,0,oversized,0,exact.Length-2);oversized[oversized.Length-2]=255;oversized[oversized.Length-1]=217;Reject(oversized);
   }
  }
  sealed class WgcPipeline : IDisposable {
@@ -285,13 +284,13 @@ namespace JungleDesktop {
   readonly Thread reader, errors; byte[] pending; long pendingArrival; bool stopping; Exception failure;
   readonly StringBuilder stderr=new StringBuilder();
   public long produced,dropped;
-  public WgcPipeline(Rectangle bounds, int angle, int rate, Func<bool> cancel) {
+  public WgcPipeline(Rectangle bounds, int angle, int rate, int encoderThreads, Func<bool> cancel) {
    cancelled=cancel;
    string ffmpeg=FindFfmpeg();
    if(ffmpeg==null)throw new IOException("FFmpeg not found. Install FFmpeg or place ffmpeg.exe in the app's tools folder.");
    POINT center=new POINT { x=bounds.X+bounds.Width/2, y=bounds.Y+bounds.Height/2 };
    IntPtr handle=MonitorFromPoint(center,0); if(handle==IntPtr.Zero)throw new IOException("Monitor handle unavailable");
-   var info=new ProcessStartInfo(ffmpeg, "-hide_banner -loglevel warning -nostats -filter_threads 2 -f lavfi -i gfxcapture=hmonitor="+handle.ToInt64()+":max_framerate="+rate+":display_border=0 -vf hwdownload,format=bgra,transpose="+(angle==270?2:1)+",format=yuvj420p -c:v mjpeg -threads 2 -q:v 5 -fps_mode passthrough -f image2pipe pipe:1");
+   var info=new ProcessStartInfo(ffmpeg, "-hide_banner -loglevel warning -nostats -filter_threads 2 -f lavfi -i gfxcapture=hmonitor="+handle.ToInt64()+":max_framerate="+rate+":display_border=0 -vf hwdownload,format=bgra,transpose="+(angle==270?2:1)+",format=yuvj420p -c:v mjpeg -threads "+encoderThreads+" -q:v 5 -enc_time_base:v filter -fps_mode passthrough -f image2pipe pipe:1");
    info.UseShellExecute=false; info.CreateNoWindow=true; info.RedirectStandardOutput=true; info.RedirectStandardError=true; info.RedirectStandardInput=false;
    process=Process.Start(info); if(process==null)throw new IOException("Failed to start WGC ffmpeg");
    errors=new Thread(ReadErrors); errors.IsBackground=false; errors.Start();
@@ -309,8 +308,8 @@ namespace JungleDesktop {
   }
   void ReadErrors() { try { var c=new char[512]; int n; while((n=process.StandardError.Read(c,0,c.Length))>0)lock(gate) { stderr.Append(c,0,n); if(stderr.Length>4096)stderr.Remove(0,stderr.Length-4096); } } catch(Exception) {} }
   void ReadFrames() {
-   try { using(var stream=new BufferedStream(process.StandardOutput.BaseStream,65536)) while(true) {
-    byte[] frame=JpegStream.Read(stream); long arrival=Stopwatch.GetTimestamp(); JpegStream.Validate(frame);
+   try { using(var stream=process.StandardOutput.BaseStream) using(var jpegReader=new BlockJpegReader(stream)) while(true) {
+    byte[] frame=jpegReader.Read(); long arrival=Stopwatch.GetTimestamp(); JpegStream.Validate(frame);
     lock(gate) { if(stopping)return; produced++; if(pending!=null)dropped++; pending=frame; pendingArrival=arrival; Monitor.PulseAll(gate); }
    } } catch(Exception e) { lock(gate) { if(!stopping)failure=e; Monitor.PulseAll(gate); } }
   }
@@ -330,29 +329,57 @@ namespace JungleDesktop {
    reader.Join(); errors.Join(); process.Dispose();
   }
  }
+ sealed class SenderWait : IDisposable {
+  [DllImport("kernel32.dll", CharSet=CharSet.Unicode, SetLastError=true)] static extern SafeWaitHandle CreateWaitableTimerExW(IntPtr attributes,string name,uint flags,uint access);
+  [DllImport("kernel32.dll", SetLastError=true)] static extern bool SetWaitableTimer(SafeWaitHandle timer,ref long due,int period,IntPtr completion,IntPtr arg,bool resume);
+  [DllImport("kernel32.dll", SetLastError=true)] static extern uint WaitForSingleObject(SafeWaitHandle handle,uint milliseconds);
+  SafeWaitHandle handle; readonly StreamResult result; readonly long frequency;
+  public SenderWait(string requested,StreamResult r,long ticksPerSecond) {
+   result=r;frequency=ticksPerSecond;r.timerRequested=requested;r.timerMode="sleep";
+   if(requested=="precise") {
+    try { handle=CreateWaitableTimerExW(IntPtr.Zero,null,2,0x001F0003);if(handle.IsInvalid)throw new Win32Exception(Marshal.GetLastWin32Error());r.timerMode="precise"; }
+    catch(Exception e) { if(handle!=null){handle.Dispose();handle=null;}r.timerFallbackReason=e.Message; }
+   }
+  }
+  public void Wait(long ticks) {
+   if(handle!=null) {
+    long due=-Math.Max(1L,(long)Math.Ceiling(ticks*10000000.0/frequency));
+    if(SetWaitableTimer(handle,ref due,0,IntPtr.Zero,IntPtr.Zero,false)) {
+     uint resultCode=WaitForSingleObject(handle,0xffffffff);
+     if(resultCode==0)return;
+     result.timerFallbackReason="WaitForSingleObject failed: "+new Win32Exception(Marshal.GetLastWin32Error()).Message;
+    } else result.timerFallbackReason="SetWaitableTimer failed: "+new Win32Exception(Marshal.GetLastWin32Error()).Message;
+    handle.Dispose();handle=null;result.timerMode="sleep";
+   }
+   Thread.Sleep((int)Math.Max(1,Math.Ceiling(ticks*1000.0/frequency)));
+  }
+  public void Dispose() { if(handle!=null)handle.Dispose(); }
+ }
  // Pace from each actual write start; never accumulate missed send slots.
  sealed class SenderPacer {
-  readonly long frequency, period; readonly Func<long> clock; readonly Action<int> sleep; long previous=-1;
-  public SenderPacer(int fps, long ticksPerSecond, Func<long> now, Action<int> wait) { frequency=ticksPerSecond;period=(ticksPerSecond+fps-1)/fps;clock=now;sleep=wait; }
+  readonly long frequency, period; readonly Func<long> clock; readonly Action<long> sleep; long previous=-1;
+  public SenderPacer(int fps, long ticksPerSecond, Func<long> now, Action<long> wait) { frequency=ticksPerSecond;period=(ticksPerSecond+fps-1)/fps;clock=now;sleep=wait; }
   public bool Wait(Func<bool> cancelled) {
    while(!cancelled()) {
     long remaining=previous<0 ? 0 : previous+period-clock();
     if(remaining<=0)return true;
-    int milliseconds=(int)Math.Min(10,Math.Max(1,Math.Ceiling(remaining*1000.0/frequency)));
-    sleep(milliseconds);
+    long slice=Math.Min(remaining,Math.Max(1,frequency/100));
+    sleep(slice);
    }
    return false;
   }
   public void Sent(long actualWriteStart) { previous=actualWriteStart; }
   public static void SelfTest() {
-   long now=1000;bool cancel=false;var p=new SenderPacer(50,1000,delegate{return now;},delegate(int ms){if(ms>10)throw new Exception("Pacer wait bound");now+=ms;});
+   long now=1000;bool cancel=false;var p=new SenderPacer(50,1000,delegate{return now;},delegate(long ms){if(ms>10)throw new Exception("Pacer wait bound");now+=ms;});
    if(!p.Wait(delegate{return cancel;}))throw new Exception("Pacer first frame");p.Sent(now);
    if(!p.Wait(delegate{return cancel;})||now!=1020)throw new Exception("Pacer minimum spacing");p.Sent(now);
    now=1100;if(!p.Wait(delegate{return cancel;})||now!=1100)throw new Exception("Pacer late frame");p.Sent(now);
    if(!p.Wait(delegate{return cancel;})||now!=1120)throw new Exception("Pacer catch-up burst");p.Sent(now);
    now=5000;if(!p.Wait(delegate{return cancel;})||now!=5000)throw new Exception("Pacer idle gap");p.Sent(now);
-   var c=new SenderPacer(1,1000,delegate{return now;},delegate(int ms){now+=ms;cancel=true;});c.Sent(now);
+   var c=new SenderPacer(1,1000,delegate{return now;},delegate(long ms){now+=ms;cancel=true;});c.Sent(now);
    if(c.Wait(delegate{return cancel;})||now!=5010)throw new Exception("Pacer cancellation");
+   long fine=0;var precise=new SenderPacer(50,1000000,delegate{return fine;},delegate(long ticks){if(ticks>10000)throw new Exception("Precise wait bound");fine+=Math.Max(1,ticks/2);});precise.Sent(fine);
+   if(!precise.Wait(delegate{return false;})||fine!=20000)throw new Exception("Precise deadline recheck");
   }
  }
  // Write-start timestamps are monotonic. The gap sample is bounded to the latest 4096 intervals.
@@ -379,12 +406,12 @@ namespace JungleDesktop {
   }
  }
  class StreamResult {
-  public string state, monitor, port, error, backend, sourceTiming;
+  public string state, monitor, port, error, backend, sourceTiming, timerRequested, timerMode, timerFallbackReason;
   public long frames, produced, dropped, keepalives, jpegArrivalAgeSamples, reencodeCount;
   public int writeGapSamples;
   public double rollingUsbFps, writeGapMinMs, writeGapAvgMs, writeGapP95Ms, writeGapMaxMs, jpegArrivalToWriteAvgMs, jpegArrivalToWriteMaxMs;
   public double elapsedSeconds, measuredFps, captureMs, encodeMs, writeMs, maxWriteMs, avgJpegBytes, captureTotalMs, encodeTotalMs, writeTotalMs, rotateMs, rotateTotalMs, sourceFps;
-  public int targetFps, captureTargetFps;
+  public int targetFps, captureTargetFps, encoderThreads;
  }
  static class StreamRunner {
   [DllImport("winmm.dll")] static extern uint timeBeginPeriod(uint period);
@@ -397,9 +424,9 @@ namespace JungleDesktop {
    string label = r.state=="streaming" ? "Streaming" : r.state=="connecting" ? "Connecting" : r.state=="stopped" ? "Stopped" : "Error";
    if (status != null) status(label + ": " + r.frames + " sent, " + r.rollingUsbFps.ToString("F1") + " USB-FPS (2s)" + (r.error == null ? "" : " — " + r.error));
   }
-  public static StreamResult Run(string device, Rectangle bounds, string port, int angle, int rate, int seconds, string backend, Func<bool> cancelled, Action<string> status) {
-   var r = new StreamResult { state="connecting", monitor=device, port=port, targetFps=rate, captureTargetFps=backend=="wgc"?Math.Min(120,Math.Max(rate,60)):rate, backend=backend, sourceTiming=backend=="wgc"?"capture and encoding combined in ffmpeg":"capture, rotate and encode timed separately" };
-   NativeSerial serial=null; FramePipeline pipeline=null; WgcPipeline wgc=null; Bitmap rotated=null; Graphics rotatedGraphics=null; bool live=false; bool timerSet=false; var timer=Stopwatch.StartNew(); long lastUpdate=0; var writeMetrics=new WriteMetrics(Stopwatch.Frequency); var pacer=new SenderPacer(rate,Stopwatch.Frequency,Stopwatch.GetTimestamp,Thread.Sleep);
+  public static StreamResult Run(string device, Rectangle bounds, string port, int angle, int rate, int seconds, string backend, string requestedTimer, int captureOverride, int encoderThreads, Func<bool> cancelled, Action<string> status) {
+   var r = new StreamResult { state="connecting", monitor=device, port=port, targetFps=rate, encoderThreads=backend=="wgc"?encoderThreads:0, captureTargetFps=backend=="wgc"?(captureOverride>0?captureOverride:Math.Min(120,Math.Max(rate,60))):rate, backend=backend, sourceTiming=backend=="wgc"?"capture and encoding combined in ffmpeg":"capture, rotate and encode timed separately" };
+   NativeSerial serial=null; FramePipeline pipeline=null; WgcPipeline wgc=null; Bitmap rotated=null; Graphics rotatedGraphics=null; bool live=false; bool timerSet=false; var timer=Stopwatch.StartNew(); long lastUpdate=0; var writeMetrics=new WriteMetrics(Stopwatch.Frequency); var senderWait=new SenderWait(requestedTimer,r,Stopwatch.Frequency); var pacer=new SenderPacer(rate,Stopwatch.Frequency,Stopwatch.GetTimestamp,senderWait.Wait);
    try {
     Publish(r,status);
     if (!Protocol.FindPorts().Contains(port)) throw new IOException("Device is no longer present");
@@ -407,7 +434,7 @@ namespace JungleDesktop {
     if (cancelled()) throw new OperationCanceledException();
     byte[] ping=Protocol.Command(0x11); serial.Write(ping,0,ping.Length); live=true;
     timerSet=timeBeginPeriod(1)==0;
-    if(backend=="wgc")wgc=new WgcPipeline(bounds,angle,r.captureTargetFps,cancelled);
+    if(backend=="wgc")wgc=new WgcPipeline(bounds,angle,r.captureTargetFps,encoderThreads,cancelled);
     else { rotated=new Bitmap(bounds.Height,bounds.Width,PixelFormat.Format24bppRgb); rotatedGraphics=Graphics.FromImage(rotated); pipeline=new FramePipeline(bounds,device,rate,cancelled); }
     timer.Restart(); long lastPing=0; r.state="streaming";
     while (!cancelled() && (seconds<=0 || timer.ElapsedMilliseconds < seconds*1000L)) {
@@ -451,6 +478,7 @@ namespace JungleDesktop {
    } catch (OperationCanceledException) { r.state="stopped"; }
    catch (Exception e) { r.state="error"; r.error=e.Message; }
    finally {
+    senderWait.Dispose();
     if(pipeline!=null) { pipeline.Dispose(); pipeline.Metrics(r); }
     if(wgc!=null) { wgc.Dispose(); wgc.Metrics(r); }
     if(rotatedGraphics!=null)rotatedGraphics.Dispose();
@@ -489,7 +517,7 @@ namespace JungleDesktop {
   void SetStatus(string t){if(IsDisposed||Disposing)return;try{BeginInvoke((Action)delegate{status.Text=t;if(t.StartsWith("Streaming:"))autoWaiting=false;if(t.StartsWith("Error:"))NotifyError(t);});}catch(InvalidOperationException){}}
   void StartStream(){if(worker!=null)return;autoTimer.Stop();if(monitors.SelectedItem==null||ports.SelectedItem==null){status.Text="Select a monitor and a detected device.";return;}MonitorItem m=(MonitorItem)monitors.SelectedItem;if(m.Bounds.Width!=1920||m.Bounds.Height!=462){status.Text="The monitor must be 1920 × 462 pixels.";return;}string port=(string)ports.SelectedItem;int angle=int.Parse((string)rotate.SelectedItem),rate=(int)fps.Value;string selectedBackend=(string)backend.SelectedItem;try{SaveSettings();}catch(Exception e){status.Text="Could not save settings: "+e.Message;return;}stopping=false;start.Enabled=false;stop.Enabled=true;monitors.Enabled=ports.Enabled=rotate.Enabled=backend.Enabled=fps.Enabled=refresh.Enabled=false;worker=new Thread(delegate(){Run(m,port,angle,rate,selectedBackend);});worker.IsBackground=false;worker.Start();}
   void Run(MonitorItem m, string name, int angle, int rate, string selectedBackend) {
-   StreamResult result=StreamRunner.Run(m.Device,m.Bounds,name,angle,rate,0,selectedBackend,delegate { return stopping; },SetStatus);
+   StreamResult result=StreamRunner.Run(m.Device,m.Bounds,name,angle,rate,0,selectedBackend,"precise",0,1,delegate { return stopping; },SetStatus);
    if (!IsDisposed && !Disposing) try {
     BeginInvoke((Action)delegate {
      worker=null; start.Enabled=true; stop.Enabled=false;
@@ -506,15 +534,21 @@ namespace JungleDesktop {
   static string Arg(string[] a,string key){for(int i=0;i<a.Length-1;i++)if(a[i]==key)return a[i+1];return null;}
   static void Output(string s,string file){if(file!=null)File.WriteAllText(file,s);else {try{AttachConsole(-1);Console.WriteLine(s);}catch{}}}
   [DllImport("kernel32.dll")]static extern bool AttachConsole(int pid);
-  [STAThread] static int Main(string[] args){SetProcessDPIAware();string output=Arg(args,"--output");try{if(Array.IndexOf(args,"--self-test")>=0){MainForm.TestReadiness();SenderPacer.SelfTest();WriteMetrics.SelfTest();Capture.TestRotation();FramePipeline.SelfTest();JpegStream.SelfTest();Protocol.ValidateInfo("{\"cmd\":\"info\",\"data\":{\"model\":\"D215-NOR-FL7707N-9.16inch-hor\",\"version\":\"3.2\",\"width\":1920,\"height\":462}}");byte[] c=Protocol.Command(0x11);if(BitConverter.ToString(c)!="55-AA-07-00-11-17-01")throw new Exception("command vector");byte[] e=Protocol.Envelope(new byte[]{255,216,255,217});if(BitConverter.ToString(e)!="04-00-00-00-FF-D8-FF-D9-B3-03")throw new Exception("envelope vector: "+BitConverter.ToString(e));using(Bitmap b=new Bitmap(462,1920)){byte[] jpg=Capture.Jpeg(b);using(Image img=Image.FromStream(new MemoryStream(jpg)))if(img.Width!=462||img.Height!=1920)throw new Exception("JPEG dimensions");}Output("PASS: sender pacing, write timing and rolling FPS, autostart readiness and cancellation, JPEG stream parser, bounded pipeline and stop, rotation 90/270 equivalence, nested device info, command vector, envelope checksum, JPEG baseline 4:2:0, dimensions and size",output);return 0;}if(Array.IndexOf(args,"--list-monitors")>=0){var b=new StringBuilder();foreach(Screen s in Screen.AllScreens)b.AppendLine(s.DeviceName+" "+s.Bounds+" primary="+s.Primary);Output(b.ToString(),output);return 0;}if(Array.IndexOf(args,"--stream-test")>=0){
+  [STAThread] static int Main(string[] args){SetProcessDPIAware();string output=Arg(args,"--output");try{if(Array.IndexOf(args,"--self-test")>=0){MainForm.TestReadiness();SenderPacer.SelfTest();WriteMetrics.SelfTest();Capture.TestRotation();FramePipeline.SelfTest();JpegStream.SelfTest();Protocol.ValidateInfo("{\"cmd\":\"info\",\"data\":{\"model\":\"D215-NOR-FL7707N-9.16inch-hor\",\"version\":\"3.2\",\"width\":1920,\"height\":462}}");byte[] c=Protocol.Command(0x11);if(BitConverter.ToString(c)!="55-AA-07-00-11-17-01")throw new Exception("command vector");byte[] e=Protocol.Envelope(new byte[]{255,216,255,217});if(BitConverter.ToString(e)!="04-00-00-00-FF-D8-FF-D9-B3-03")throw new Exception("envelope vector: "+BitConverter.ToString(e));using(Bitmap b=new Bitmap(462,1920)){byte[] jpg=Capture.Jpeg(b);using(Image img=Image.FromStream(new MemoryStream(jpg)))if(img.Width!=462||img.Height!=1920)throw new Exception("JPEG dimensions");}Output("PASS: buffered JPEG reader fragmentation and limits, sender pacing, write timing and rolling FPS, autostart readiness and cancellation, JPEG stream parser, bounded pipeline and stop, rotation 90/270 equivalence, nested device info, command vector, envelope checksum, JPEG baseline 4:2:0, dimensions and size",output);return 0;}if(Array.IndexOf(args,"--list-monitors")>=0){var b=new StringBuilder();foreach(Screen s in Screen.AllScreens)b.AppendLine(s.DeviceName+" "+s.Bounds+" primary="+s.Primary);Output(b.ToString(),output);return 0;}if(Array.IndexOf(args,"--stream-test")>=0){
     string port=Arg(args,"--port"), name=Arg(args,"--monitor"), chosenBackend=Arg(args,"--backend")??"wgc"; int seconds, angle, target=50;
     if(chosenBackend!="wgc"&&chosenBackend!="gdi")throw new Exception("Backend must be wgc or gdi");
+    if(Array.IndexOf(args,"--timer")>=0 && Arg(args,"--timer")==null)throw new Exception("Specify timer sleep or precise");
+    if(Array.IndexOf(args,"--capture-fps")>=0 && Arg(args,"--capture-fps")==null)throw new Exception("Specify capture fps 60-120");
+    string requestedTimer=Arg(args,"--timer")??"precise";if(requestedTimer!="sleep"&&requestedTimer!="precise")throw new Exception("Timer must be sleep or precise");
+    if(Array.IndexOf(args,"--encoder-threads")>=0 && Arg(args,"--encoder-threads")==null)throw new Exception("Specify encoder threads 1 or 2");
+    string encoderArg=Arg(args,"--encoder-threads");int encoderThreads=1;if(encoderArg!=null && (!int.TryParse(encoderArg,out encoderThreads)||(encoderThreads!=1&&encoderThreads!=2)||chosenBackend!="wgc"))throw new Exception("Encoder threads must be 1 or 2 and require WGC");
+    string captureArg=Arg(args,"--capture-fps");int captureOverride=0;if(captureArg!=null && (!int.TryParse(captureArg,out captureOverride)||captureOverride<60||captureOverride>120||chosenBackend!="wgc"))throw new Exception("Capture fps must be 60-120 and requires WGC");
     string fpsArg=Arg(args,"--fps"); if(fpsArg!=null && (!int.TryParse(fpsArg,out target)||target<1||target>120))throw new Exception("Specify fps 1-120");
     if(!int.TryParse(Arg(args,"--seconds"),out seconds)||seconds<1||seconds>60 || !int.TryParse(Arg(args,"--rotation"),out angle)||(angle!=90&&angle!=270)) throw new Exception("Specify seconds 1-60 and rotation 90 or 270");
     Screen selected=null; foreach(Screen screen in Screen.AllScreens)if(screen.DeviceName==name)selected=screen;
     if(selected==null||selected.Bounds.Width!=1920||selected.Bounds.Height!=462)throw new Exception("Specified 1920x462 monitor not found");
     if(port==null||!Protocol.FindPorts().Contains(port))throw new Exception("Port is not a matching VID/PID device");
-    StreamResult result=StreamRunner.Run(name,selected.Bounds,port,angle,target,seconds,chosenBackend,delegate{return false;},null);
+    StreamResult result=StreamRunner.Run(name,selected.Bounds,port,angle,target,seconds,chosenBackend,requestedTimer,captureOverride,encoderThreads,delegate{return false;},null);
     Output(StreamRunner.Json(result),output); return result.error==null&&result.frames>0?0:1;
    }if(Array.IndexOf(args,"--probe")>=0){string p=Arg(args,"--port");if(p==null||!Protocol.FindPorts().Contains(p))throw new Exception("Port is not a matching VID/PID device");using(var serial=Protocol.Port(p))Output(Protocol.Probe(serial),output);return 0;}bool created;using(var guiMutex=new Mutex(true,@"Local\JungleDesktop.Gui",out created)) { if(!created) { MessageBox.Show("JungleDesktop is already running. Open it from the notification area.","JungleDesktop",MessageBoxButtons.OK,MessageBoxIcon.Information);return 0; } Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);Application.Run(new MainForm(Array.IndexOf(args,"--autostart")>=0,Array.IndexOf(args,"--tray")>=0));return 0; }}catch(Exception e){Output("ERROR: "+e.Message,output);if(output==null && Array.IndexOf(args,"--self-test")<0 && Array.IndexOf(args,"--probe")<0 && Array.IndexOf(args,"--stream-test")<0 && Array.IndexOf(args,"--list-monitors")<0)MessageBox.Show(e.Message,"JungleDesktop error",MessageBoxButtons.OK,MessageBoxIcon.Error);return 1;}}
  }

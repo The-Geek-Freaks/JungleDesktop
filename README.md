@@ -8,7 +8,7 @@ That little display showing CPU temperatures can do more. **JungleDesktop turns 
 
 [![Build](https://github.com/The-Geek-Freaks/JungleDesktop/actions/workflows/build.yml/badge.svg)](https://github.com/The-Geek-Freaks/JungleDesktop/actions/workflows/build.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE) [![Windows](https://img.shields.io/badge/platform-Windows%20x64-0078D6)](https://github.com/The-Geek-Freaks/JungleDesktop)
 
-**[Download JungleDesktop v0.1.2 for Windows](https://github.com/The-Geek-Freaks/JungleDesktop/releases/tag/v0.1.2)** · [Quick start](#quick-start) · [Compatibility](#compatibility)
+**[Download JungleDesktop v0.1.3 for Windows](https://github.com/The-Geek-Freaks/JungleDesktop/releases/tag/v0.1.3)** · [Quick start](#quick-start) · [Compatibility](#compatibility)
 
 **[Get the Jungle Leopard display on Amazon.de ↗](https://www.amazon.de/dp/B0G1YBL3GQ?tag=theg08-21)** — affiliate link. As an Amazon Associate, The Geek Freaks earns from qualifying purchases. Check the [tested model and firmware](#compatibility) before installing; a retail listing does not guarantee a particular hardware revision.
 
@@ -43,13 +43,13 @@ Windows x64, the .NET Framework 4.x runtime, and a free USB connection to the di
 
 ## Performance: three different numbers
 
-The recommended default is now **50 paced USB frames/s**, with a separate WGC capture target of at least 60 FPS. The sender selects the newest available picture after waiting and never sends catch-up bursts. On the tested panel, the operator reported less tearing and less perceived delay with this profile. It is not panel VSync, and it does not claim to eliminate LCD pixel trails.
+The recommended default is now **50 paced USB frames/s**, with a separate WGC capture target of at least 60 FPS. The sender selects the newest available picture after waiting and never sends catch-up bursts. v0.1.3 uses one WGC encoder thread, a buffered JPEG reader, and a high-resolution waitable timer when available; the timer reports a fallback to sleep if unavailable. In a controlled PC-side test, median paint-to-complete-JPEG time fell from 35 to 17 ms. The operator also reported more direct response with motion remaining calm. These observations are not panel VSync or an instrumented capture-to-glass latency measurement, and do not claim to eliminate LCD pixel trails.
 
 Windows can report the **virtual monitor at 120 Hz**. Earlier throughput tests reached **85.82 USB JPEG frames/s**, but a high write count does not prove smooth motion or physical refresh. The physical panel's actual presentation rate remains unmeasured. [Measurement notes](docs/performance.md) separate these values and document the pacing comparison.
 
 ## Quick start
 
-1. Download the [v0.1.2 release](https://github.com/The-Geek-Freaks/JungleDesktop/releases/tag/v0.1.2), extract it to a permanent folder, and connect the display.
+1. Download the [v0.1.3 release](https://github.com/The-Geek-Freaks/JungleDesktop/releases/tag/v0.1.3), extract it to a permanent folder, and connect the display.
 2. In PowerShell from that folder, run `powershell -NoProfile -ExecutionPolicy Bypass -File .\Get-Dependencies.ps1`. It downloads the two pinned driver archives, verifies SHA-256 and expected signatures, and stores the extracted files under your local app data. Internet is needed for this step.
 3. Run `Setup-Monitor.cmd` and accept the Windows administrator prompt. It installs the virtual display driver only if no existing installation or configuration is detected. If a reboot is requested, restart Windows.
 4. Run `powershell -NoProfile -ExecutionPolicy Bypass -File .\Configure-Monitor.ps1 -Apply` to place the 1920 × 462 virtual monitor centered below the primary display at 120 Hz. Use Windows display settings to arrange it differently afterward. Running the script without `-Apply` only reports displays.
