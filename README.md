@@ -1,29 +1,51 @@
-# JungleDesktop — Jungle Leopard USB Display for Windows
+# JungleDesktop — turn your Jungle Leopard USB display into a Windows desktop
 
-Turn a Jungle Leopard USB display into a **Windows extended desktop**. JungleDesktop is an open-source Windows tray app that captures a virtual monitor with Windows Graphics Capture (WGC) and sends JPEG frames to the display over USB.
+That little display showing CPU temperatures can do more. **JungleDesktop turns a supported Jungle Leopard USB panel into extra Windows desktop space**: drag a normal window off your main screen and onto the panel. Keep a music player, chat, or a small code window nearby while you work.
 
-![JungleDesktop turns a Jungle Leopard USB display into a Windows extended desktop — conceptual illustration](assets/hero.png)
+![Conceptual view of a Windows desktop extended onto a narrow USB display beneath the main monitor](assets/hero.png)
 
-*Conceptual illustration, not a photograph of the tested hardware.*
+*Conceptual illustration; the tested hardware may look different.*
 
-[![Build](https://github.com/The-Geek-Freaks/JungleDesktop/actions/workflows/build.yml/badge.svg)](https://github.com/The-Geek-Freaks/JungleDesktop/actions/workflows/build.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE) [![Windows](https://img.shields.io/badge/platform-Windows%20x64-0078D6)](https://github.com/The-Geek-Freaks/JungleDesktop) [Download v0.1.0](https://github.com/The-Geek-Freaks/JungleDesktop/releases/tag/v0.1.0)
+[![Build](https://github.com/The-Geek-Freaks/JungleDesktop/actions/workflows/build.yml/badge.svg)](https://github.com/The-Geek-Freaks/JungleDesktop/actions/workflows/build.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE) [![Windows](https://img.shields.io/badge/platform-Windows%20x64-0078D6)](https://github.com/The-Geek-Freaks/JungleDesktop)
 
-> **What 120 Hz means:** Windows reported the virtual monitor at 120 Hz. A moving test measured **85.82 completed USB JPEG frames per second** over 73.330 seconds (6,293 frames). The physical panel's actual refresh rate and ability to display more than 60 distinct frames per second remain **unknown**. These are different measurements, not interchangeable claims.
+**[Download JungleDesktop v0.1.1 for Windows](https://github.com/The-Geek-Freaks/JungleDesktop/releases/tag/v0.1.1)** · [Quick start](#quick-start) · [Compatibility](#compatibility)
 
-Read the [measurement notes](docs/performance.md) for what was measured and how to verify the physical panel separately.
+## From a status panel to extra screen space
+
+![Conceptual before-and-after comparison: a USB status display showing system statistics becomes a place for a Windows application window](assets/before-after.png)
+
+*Conceptual illustration.*
+
+The panel stays connected over USB. Windows sees an additional desktop area, and you choose what to put there using ordinary windows. JungleDesktop runs in the notification area, so it can keep sending the picture while you use the rest of your PC.
+
+## How does a USB panel become a desktop?
+
+![Conceptual diagram showing a Windows virtual monitor captured by JungleDesktop and sent as JPEG frames over USB to the physical Jungle Leopard panel](assets/how-it-works.png)
+
+*Conceptual illustration.*
+
+1. **The driver creates a software monitor.** Virtual Display Driver adds an extra display to Windows, even though the panel is not connected as a conventional monitor.
+2. **Windows draws your windows there.** Arrange the virtual monitor in Windows display settings, then drag a window onto that area.
+3. **JungleDesktop sends the picture to the real panel.** The app captures the virtual screen, turns the images into JPEG frames, and transfers them over USB. Windows Graphics Capture (WGC) is the recommended capture method for the tested setup; GDI is an alternative.
+
+The display's firmware is not flashed, and its USB connection is not converted into HDMI. The app translates the software monitor's picture into the panel's USB protocol.
 
 ## Compatibility
 
 | Hardware | Status |
 | --- | --- |
-| Jungle Leopard D215-NOR-FL7707N-9.16inch-hor, firmware 3.2, 1920 × 462, USB VID 33C3 / PID 7792 | Tested with an extended desktop, WGC, 270° rotation and the above USB measurement. |
+| Jungle Leopard D215-NOR-FL7707N-9.16inch-hor, firmware 3.2, 1920 × 462, USB VID 33C3 / PID 7792 | Tested with an extended desktop, WGC, 270° rotation and the USB measurement below. |
 | Other models or firmware | Unknown; the application rejects unmatched devices. |
 
 Windows x64, the .NET Framework 4.x runtime, and a free USB connection to the display are required. WGC requires FFmpeg with the `gfxcapture` filter. Install it with `winget install --id Gyan.FFmpeg --exact`, reopen your terminal, and check `ffmpeg -filters | findstr gfxcapture`. Version 8.1.2 was tested. The app searches `tools\ffmpeg.exe` beside the application, the WinGet links directory, and PATH. GDI is an alternative capture method. The tested display and manufacturer application cannot use the USB device at the same time.
 
+## Performance: three different numbers
+
+In the tested setup, Windows reported the **virtual monitor at 120 Hz**, while a moving test measured **85.82 completed USB JPEG frames per second**. The physical panel's actual refresh rate and ability to display more than 60 distinct frames per second remain **unknown**. [Measurement notes](docs/performance.md) explain the test and its limits.
+
 ## Quick start
 
-1. Download the [v0.1.0 release](https://github.com/The-Geek-Freaks/JungleDesktop/releases/tag/v0.1.0), extract it to a permanent folder, and connect the display.
+1. Download the [v0.1.1 release](https://github.com/The-Geek-Freaks/JungleDesktop/releases/tag/v0.1.1), extract it to a permanent folder, and connect the display.
 2. In PowerShell from that folder, run `powershell -NoProfile -ExecutionPolicy Bypass -File .\Get-Dependencies.ps1`. It downloads the two pinned driver archives, verifies SHA-256 and expected signatures, and stores the extracted files under your local app data. Internet is needed for this step.
 3. Run `Setup-Monitor.cmd` and accept the Windows administrator prompt. It installs the virtual display driver only if no existing installation or configuration is detected. If a reboot is requested, restart Windows.
 4. Run `powershell -NoProfile -ExecutionPolicy Bypass -File .\Configure-Monitor.ps1 -Apply` to place the 1920 × 462 virtual monitor centered below the primary display at 120 Hz. Use Windows display settings to arrange it differently afterward. Running the script without `-Apply` only reports displays.
@@ -31,13 +53,6 @@ Windows x64, the .NET Framework 4.x runtime, and a free USB connection to the di
 
 Optional: run `Enable-Autostart.ps1` to add a shortcut for the **current user at sign-in**, not at machine boot. Startup can wait up to 120 seconds for the display. `Disable-Autostart.ps1` removes that shortcut. Neither script needs administrator rights.
 
-```mermaid
-flowchart LR
-    A[Windows extended desktop] --> B[Virtual display driver]
-    B --> C[WGC or GDI capture]
-    C --> D[JungleDesktop JPEG frames]
-    D -->|USB| E[Jungle Leopard display]
-```
 
 ## Troubleshooting
 

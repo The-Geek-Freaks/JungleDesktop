@@ -1,0 +1,27 @@
+Generated using the built-in image generation tool on 2026-12-03.
+Conceptual illustrations, not photographs or screenshots.
+
+before_after
+Premium dark editorial 3D illustration for a GitHub open-source project. Matte graphite hardware, warm off-white readable type, restrained acid-green accents, subtle warm amber desk lighting, no purple gradients, no rainbow RGB, no watermarks. Wide landscape about 2.4:1. Legible at 900px display width. Clearly conceptual, not a purported photo or screenshot. No performance numbers, no Hz/FPS claims, no manufacturer or Windows logos.
+Create a compelling before-and-after companion banner for JungleDesktop. Divide the image into two balanced side-by-side scenes, with a bright simple arrow between them. The EXACT same small slim USB strip screen appears in both scenes, 4.15:1 screen aspect ratio with black bezel and tiny feet. On the left it shows a generic CPU/GPU telemetry dashboard: tidy gauges and numerical readouts, without a desktop. On the right, a larger workstation monitor behind it shows generic desktop application windows, and one window visibly continues/moves down onto the small strip screen. On the strip show three recognizable window cards: conversation bubbles, music playback controls, code editor lines. A clear cursor and drag gesture visually explain moving an ordinary window to the strip. Avoid tangled arrows and floating disembodied UI.
+Exact headline text: "Same panel. More possibilities."
+Exact left labels: "BEFORE" and "Telemetry & themes"
+Exact right labels: "AFTER" and "Your Windows workspace"
+Exact small footer: "JungleDesktop adds usable desktop space through a virtual monitor and USB."
+Make the transformation instantly understandable to someone who has never heard of a virtual monitor. Hardware remains the same; show no soldering, firmware chip or HDMI cable.
+
+how_it_works
+Premium dark editorial 3D illustration for a GitHub open-source project. Matte graphite hardware, warm off-white readable type, restrained acid-green accents, subtle warm amber desk lighting, no purple gradients, no rainbow RGB, no watermarks. Wide landscape about 2.4:1. Legible at 900px display width. Clearly conceptual, not a purported photo or screenshot. No performance numbers, no Hz/FPS claims, no manufacturer or Windows logos.
+Create an exceptionally clear explanatory infographic for JungleDesktop with three large numbered stages flowing left to right, connected by simple green arrows. Header exact: "How JungleDesktop works"
+Stage 1 exact title: "1. Virtual display driver"
+Stage 1 exact subtitle: "Adds a monitor to Windows"
+Illustrate a computer screen with an extra monitor tile marked "+", and a simple software driver symbol. This is software creating desktop space.
+Stage 2 exact title: "2. JungleDesktop"
+Stage 2 exact subtitle: "Captures the extra desktop"
+Illustrate a tray-app window receiving the extra monitor's picture and preparing image frames; a small orderly stack of frames is okay, no complex circuitry. The arrow after this stage is labeled "USB image stream".
+Stage 3 exact title: "3. Your USB panel"
+Stage 3 exact subtitle: "Shows your app windows"
+Illustrate a very slim black USB strip display with a 4.15:1 aspect ratio showing familiar generic app window cards and mouse cursor.
+Bottom explanatory sentence exact: "Drag a window to the new monitor. JungleDesktop sends its picture to the panel."
+Add two modest factual callouts: "Local USB" and "No firmware flashing".
+Important: distinguish the virtual display driver from the JungleDesktop capture app. Do not depict JungleDesktop as firmware or as a physical HDMI converter. All title text must be correctly spelled and visually readable. No 120 Hz, no FPS badges, no technical code dumps.
