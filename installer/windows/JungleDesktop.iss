@@ -1,5 +1,5 @@
 #define AppName "JungleDesktop"
-#define AppVersion "1.0"
+#define AppVersion "1.0.1"
 [Setup]
 AppId={{39A8B1CA-05B7-4F07-9558-267B3150C1C1}
 AppName={#AppName}
@@ -14,7 +14,7 @@ DefaultDirName={localappdata}\Programs\JungleDesktop
 DefaultGroupName=JungleDesktop
 PrivilegesRequired=lowest
 OutputDir=..\..\dist
-OutputBaseFilename=JungleDesktop-1.0-Setup
+OutputBaseFilename=JungleDesktop-1.0.1-Setup
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern

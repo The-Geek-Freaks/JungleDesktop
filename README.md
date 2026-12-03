@@ -8,7 +8,7 @@ Turn a supported Jungle Leopard USB display into extra desktop space for **Windo
 
 [![Build](https://github.com/The-Geek-Freaks/JungleDesktop/actions/workflows/release-build.yml/badge.svg)](https://github.com/The-Geek-Freaks/JungleDesktop/actions/workflows/release-build.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-**[Download JungleDesktop 1.0](https://github.com/The-Geek-Freaks/JungleDesktop/releases/tag/v1.0.0)** · [Quick start](#quick-start) · [Compatibility and test status](#compatibility-and-test-status)
+**[Download JungleDesktop 1.0.1](https://github.com/The-Geek-Freaks/JungleDesktop/releases/tag/v1.0.1)** · [Quick start](#quick-start) · [Compatibility and test status](#compatibility-and-test-status)
 
 **[Get the Jungle Leopard display on Amazon.de ↗](https://www.amazon.de/dp/B0G1YBL3GQ?tag=theg08-21)** — affiliate link. As an Amazon Associate, The Geek Freaks earns from qualifying purchases. A retail listing does not guarantee the tested hardware revision; check the model and firmware below.
 
@@ -44,15 +44,15 @@ Windows can report a **120 Hz virtual monitor**; this does not establish the pan
 
 ## Quick start
 
-Download the appropriate file from the [1.0 release](https://github.com/The-Geek-Freaks/JungleDesktop/releases/tag/v1.0.0). Connect the display and close the manufacturer's display app before starting JungleDesktop.
+Download the appropriate file from the [current release](https://github.com/The-Geek-Freaks/JungleDesktop/releases/tag/v1.0.1). Connect the display and close the manufacturer's display app before starting JungleDesktop.
 
 ### Windows x64
 
-1. Run `JungleDesktop-1.0-Setup.exe`. The per-user installer adds Start menu entries and offers sign-in autostart as an opt-in. The application and installer are unsigned; Windows may display a publisher warning.
+1. Run `JungleDesktop-1.0.1-Setup.exe`. The per-user installer adds Start menu entries and offers sign-in autostart as an opt-in. The application and installer are unsigned; Windows may display a publisher warning.
 2. Open the **Setup wizard** from the Start menu or the app's **Setup** button. Use its buttons to download the pinned, verified driver files, install the virtual driver with administrator approval, and configure the monitor. Configure FFmpeg explicitly using the wizard if WGC is wanted. An existing virtual driver is detected rather than overwritten.
 3. Launch JungleDesktop, select the virtual screen and USB device, choose WGC and 270° rotation, and start. The tested starting point is a 50 USB-FPS limit. Arrange the virtual monitor in Windows display settings, then drag a window onto it. FFmpeg must support `gfxcapture`; GDI is an alternative.
 
-The `JungleDesktop-1.0-windows-x64.zip` release is available for portable use. Optional autostart runs after the user signs in; it does not run before login.
+The `JungleDesktop-1.0.1-windows-x64.zip` release is available for portable use. Optional autostart runs after the user signs in; it does not run before login.
 
 ### Linux x86_64
 
@@ -64,6 +64,7 @@ Open the DMG matching your Mac's architecture: `JungleDesktop-1.0-macos-arm64.dm
 
 ## Troubleshooting and removal
 
+- **Windows USB reconnect:** after a running display is unplugged, the app waits up to 120 seconds for exactly one matching USB device and verifies its in-memory device identity before resuming, including a changed COM number. Stop or Exit cancels the retry. Capture, firmware/model and identity errors require inspection instead of automatic retries.
 - **No device:** check the model and firmware, USB connection and serial permissions; close the manufacturer's app and refresh the device list. Do not share device serial numbers or unredacted logs in an issue.
 - **Windows setup:** the wizard checks prerequisites. Driver installation needs UAC approval; the app itself does not. WGC requires FFmpeg with `gfxcapture` (`ffmpeg -filters | findstr gfxcapture`). If unavailable, install it through the wizard or select GDI.
 - **Linux:** use native X11, not Wayland or Xwayland. Virtual-display creation depends on the current graphics setup; an existing output or capture region is an alternative.

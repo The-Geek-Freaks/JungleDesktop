@@ -18,11 +18,17 @@ using System.Security.Principal;
 [assembly: AssemblyTitle("JungleDesktop")]
 [assembly: AssemblyProduct("JungleDesktop")]
 [assembly: AssemblyDescription("USB display desktop streaming")]
-[assembly: AssemblyVersion("1.0.0.0")]
-[assembly: AssemblyFileVersion("1.0.0.0")]
-[assembly: AssemblyInformationalVersion("1.0.0")]
+[assembly: AssemblyVersion("1.0.1.0")]
+[assembly: AssemblyFileVersion("1.0.1.0")]
+[assembly: AssemblyInformationalVersion("1.0.1")]
 
 namespace JungleDesktop {
+ sealed class DeviceResponseTimeoutException : TimeoutException { public DeviceResponseTimeoutException(string message):base(message){} }
+ sealed class NativeSerialTransportException : IOException {
+  public readonly int Code; public readonly string Stage;
+  public NativeSerialTransportException(string stage,int code):base(stage+": "+new Win32Exception(code).Message){Stage=stage;Code=code;}
+  public bool IsDisconnect {get{return Code==2||Code==3||Code==6||Code==21||Code==22||Code==31||Code==55||Code==1167||Code==995;}}
+ }
  sealed class NativeSerial : IDisposable {
   [StructLayout(LayoutKind.Sequential)]
   struct Dcb {
@@ -47,7 +53,7 @@ namespace JungleDesktop {
   public Func<bool> Cancelled = delegate { return false; };
   public NativeSerial(string port) { name=port; }
   public bool IsOpen { get { return handle!=null && !handle.IsInvalid && !handle.IsClosed; } }
-  static IOException Failure(string stage) { return new IOException(stage+": "+new Win32Exception(Marshal.GetLastWin32Error()).Message); }
+  static IOException Failure(string stage) { return new NativeSerialTransportException(stage,Marshal.GetLastWin32Error()); }
   public void Open() {
    handle=CreateFile(@"\\.\"+name,0xc0000000,0,IntPtr.Zero,3,0,IntPtr.Zero);
    if(handle.IsInvalid) throw Failure("CreateFile " + name);
@@ -71,7 +77,7 @@ namespace JungleDesktop {
    if(Cancelled()) throw new OperationCanceledException();
    if(offset>=available) {
     int read; if(!ReadFile(handle,input,input.Length,out read,IntPtr.Zero)) throw Failure("ReadFile");
-    if(read==0) throw new TimeoutException("ReadFile: device response timeout");
+    if(read==0) throw new DeviceResponseTimeoutException("ReadFile: device response timeout");
     offset=0; available=read;
    }
    return input[offset++];
@@ -81,7 +87,7 @@ namespace JungleDesktop {
  static class Protocol {
   public static byte[] Command(byte key) { byte[] b={0x55,0xaa,7,0,key,0,0}; int s=0; for(int i=0;i<5;i++)s+=b[i]; b[5]=(byte)s;b[6]=(byte)(s>>8);return b; }
   public static byte[] Envelope(byte[] jpeg) { byte[] b=new byte[jpeg.Length+6]; Array.Copy(BitConverter.GetBytes((uint)jpeg.Length),b,4);Array.Copy(jpeg,0,b,4,jpeg.Length);int s=0;for(int i=0;i<b.Length-2;i++)s+=b[i];b[b.Length-2]=(byte)s;b[b.Length-1]=(byte)(s>>8);return b; }
-  public static byte[] ReadFrame(NativeSerial p) { int prev=-1; DateTime until=DateTime.UtcNow.AddSeconds(5); while(DateTime.UtcNow<until) { int v=p.ReadByte(); if(prev==0x55&&v==0xaa) { int lo=p.ReadByte(),hi=p.ReadByte();int n=lo|(hi<<8);if(n<7||n>16384)throw new IOException("Invalid response length");byte[] b=new byte[n];b[0]=0x55;b[1]=0xaa;b[2]=(byte)lo;b[3]=(byte)hi;for(int i=4;i<n;i++)b[i]=(byte)p.ReadByte();int sum=0;for(int i=0;i<n-2;i++)sum+=b[i];if((sum&65535)!=(b[n-2]|b[n-1]<<8))throw new IOException("Response checksum mismatch");if(b[4]!=6)throw new IOException("Unexpected response command");byte[] payload=new byte[n-7];Array.Copy(b,5,payload,0,payload.Length);return payload;}prev=v;} throw new TimeoutException("Device response timeout"); }
+  public static byte[] ReadFrame(NativeSerial p) { int prev=-1; DateTime until=DateTime.UtcNow.AddSeconds(5); while(DateTime.UtcNow<until) { int v=p.ReadByte(); if(prev==0x55&&v==0xaa) { int lo=p.ReadByte(),hi=p.ReadByte();int n=lo|(hi<<8);if(n<7||n>16384)throw new IOException("Invalid response length");byte[] b=new byte[n];b[0]=0x55;b[1]=0xaa;b[2]=(byte)lo;b[3]=(byte)hi;for(int i=4;i<n;i++)b[i]=(byte)p.ReadByte();int sum=0;for(int i=0;i<n-2;i++)sum+=b[i];if((sum&65535)!=(b[n-2]|b[n-1]<<8))throw new IOException("Response checksum mismatch");if(b[4]!=6)throw new IOException("Unexpected response command");byte[] payload=new byte[n-7];Array.Copy(b,5,payload,0,payload.Length);return payload;}prev=v;} throw new DeviceResponseTimeoutException("Device response timeout"); }
   public static void ValidateInfo(string json) {
    var root = new JavaScriptSerializer().Deserialize<Dictionary<string,object>>(json);
    if (root == null || (root.ContainsKey("status") && Convert.ToInt32(root["status"]) != 200))
@@ -93,6 +99,12 @@ namespace JungleDesktop {
    int w = Convert.ToInt32(info["width"]), h = Convert.ToInt32(info["height"]);
    if (!((w == 462 && h == 1920) || (w == 1920 && h == 462))) throw new IOException("Device resolution mismatch");
    if (!info.ContainsKey("version") || Convert.ToString(info["version"]) != "3.2") throw new IOException("Unsupported firmware");
+  }
+  public static bool IdentityMatches(string expected,string actual){return expected!=null && actual!=null && String.Equals(expected,actual,StringComparison.Ordinal);}
+  public static string DeviceUid(string json) {
+   var root=new JavaScriptSerializer().Deserialize<Dictionary<string,object>>(json);var info=root.ContainsKey("data")?root["data"] as Dictionary<string,object>:root;
+   if(info==null || !info.ContainsKey("uid") || !(info["uid"] is string) || String.IsNullOrWhiteSpace((string)info["uid"]))return null;
+   return Convert.ToString(info["uid"]);
   }
   public static string Probe(NativeSerial p, Func<bool> cancelled) {
    p.Cancelled=cancelled; p.Open(); Thread.Sleep(200);
@@ -415,7 +427,8 @@ namespace JungleDesktop {
   }
  }
  class StreamResult {
-  public string state, monitor, port, error, backend, sourceTiming, timerRequested, timerMode, timerFallbackReason;
+  public string state, monitor, port, error, cleanupError, backend, sourceTiming, timerRequested, timerMode, timerFallbackReason;
+  [ScriptIgnore] public string deviceUid; [ScriptIgnore] public bool transportLost, startupTransient;
   public long frames, produced, dropped, keepalives, jpegArrivalAgeSamples, reencodeCount;
   public int writeGapSamples;
   public double rollingUsbFps, writeGapMinMs, writeGapAvgMs, writeGapP95Ms, writeGapMaxMs, jpegArrivalToWriteAvgMs, jpegArrivalToWriteMaxMs;
@@ -427,19 +440,20 @@ namespace JungleDesktop {
   [DllImport("winmm.dll")] static extern uint timeEndPeriod(uint period);
   static string StatusPath { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"JungleDesktop","status.json"); } }
   public static string Json(StreamResult r) { return new JavaScriptSerializer().Serialize(r); }
-  static void Publish(StreamResult r, Action<string> status) {
+  public static void Publish(StreamResult r, Action<string> status) {
    Directory.CreateDirectory(Path.GetDirectoryName(StatusPath));
    File.WriteAllText(StatusPath,Json(r));
    string label = r.state=="streaming" ? "Streaming" : r.state=="connecting" ? "Connecting" : r.state=="stopped" ? "Stopped" : "Error";
    if (status != null) status(label + ": " + r.frames + " sent, " + r.rollingUsbFps.ToString("F1") + " USB-FPS (2s)" + (r.error == null ? "" : " — " + r.error));
   }
-  public static StreamResult Run(string device, Rectangle bounds, string port, int angle, int rate, int seconds, string backend, string requestedTimer, int captureOverride, int encoderThreads, Func<bool> cancelled, Action<string> status) {
+  public static StreamResult Run(string device, Rectangle bounds, string port, int angle, int rate, int seconds, string backend, string requestedTimer, int captureOverride, int encoderThreads, string expectedUid, Func<bool> cancelled, Action<string> status, Action firstFrame) {
    var r = new StreamResult { state="connecting", monitor=device, port=port, targetFps=rate, encoderThreads=backend=="wgc"?encoderThreads:0, captureTargetFps=backend=="wgc"?(captureOverride>0?captureOverride:Math.Min(120,Math.Max(rate,60))):rate, backend=backend, sourceTiming=backend=="wgc"?"capture and encoding combined in ffmpeg":"capture, rotate and encode timed separately" };
    NativeSerial serial=null; FramePipeline pipeline=null; WgcPipeline wgc=null; Bitmap rotated=null; Graphics rotatedGraphics=null; bool live=false; bool timerSet=false; var timer=Stopwatch.StartNew(); long lastUpdate=0; var writeMetrics=new WriteMetrics(Stopwatch.Frequency); var senderWait=new SenderWait(requestedTimer,r,Stopwatch.Frequency); var pacer=new SenderPacer(rate,Stopwatch.Frequency,Stopwatch.GetTimestamp,senderWait.Wait);
    try {
     Publish(r,status);
-    if (!Protocol.FindPorts().Contains(port)) throw new IOException("Device is no longer present");
-    serial=Protocol.Port(port); Protocol.Probe(serial,cancelled);
+    if (!Protocol.FindPorts().Contains(port)) throw new NativeSerialTransportException("Device is no longer present",1167);
+    serial=Protocol.Port(port); string info=Protocol.Probe(serial,cancelled); r.deviceUid=Protocol.DeviceUid(info);
+    if(expectedUid!=null && !Protocol.IdentityMatches(expectedUid,r.deviceUid))throw new IOException("Reconnected device identity mismatch; streaming stopped.");
     if (cancelled()) throw new OperationCanceledException();
     byte[] ping=Protocol.Command(0x11); serial.Write(ping,0,ping.Length); live=true;
     timerSet=timeBeginPeriod(1)==0;
@@ -477,7 +491,7 @@ namespace JungleDesktop {
      r.encodeTotalMs+=(encodeEnd-encodeStart)*scale; double write=(writeEnd-writeStart)*scale;
      r.writeTotalMs+=write; r.maxWriteMs=Math.Max(r.maxWriteMs,write);
      r.avgJpegBytes=(r.avgJpegBytes*r.frames+jpeg.Length)/(r.frames+1);
-     r.frames++; r.rotateMs=r.rotateTotalMs/r.frames; r.encodeMs=r.encodeTotalMs/r.frames; r.writeMs=r.writeTotalMs/r.frames;
+     r.frames++; if(r.frames==1 && firstFrame!=null)firstFrame(); r.rotateMs=r.rotateTotalMs/r.frames; r.encodeMs=r.encodeTotalMs/r.frames; r.writeMs=r.writeTotalMs/r.frames;
      r.elapsedSeconds=timer.Elapsed.TotalSeconds; r.measuredFps=r.frames/Math.Max(0.001,r.elapsedSeconds);
      if(pipeline!=null)pipeline.Metrics(r); else wgc.Metrics(r);
      if (timer.ElapsedMilliseconds-lastPing>=1500) { serial.Write(ping,0,ping.Length); r.keepalives++; lastPing=timer.ElapsedMilliseconds; }
@@ -485,7 +499,7 @@ namespace JungleDesktop {
     }
     r.state="stopped";
    } catch (OperationCanceledException) { r.state="stopped"; }
-   catch (Exception e) { r.state="error"; r.error=e.Message; }
+   catch (Exception e) { r.state="error"; r.error=e.Message; var transport=e as NativeSerialTransportException; r.transportLost=transport!=null && transport.IsDisconnect; r.startupTransient=!live && (r.transportLost || (transport!=null && transport.Code==32) || e is DeviceResponseTimeoutException); }
    finally {
     senderWait.Dispose();
     if(pipeline!=null) { pipeline.Dispose(); pipeline.Metrics(r); }
@@ -495,8 +509,8 @@ namespace JungleDesktop {
     if(timerSet)timeEndPeriod(1);
     if (serial!=null) {
      try { if(serial.IsOpen && live) { serial.Cancelled=delegate { return false; }; byte[] end={255,217,255,217}; serial.Write(end,0,end.Length); byte[] close=Protocol.Command(0x21); serial.Write(close,0,close.Length); } }
-     catch(Exception e) { r.state="error"; r.error="Close: "+e.Message; }
-     try { serial.Dispose(); } catch(Exception e) { r.state="error"; r.error="Dispose: "+e.Message; }
+     catch(Exception e) { r.cleanupError="Close: "+e.Message; if(r.error==null){r.state="error";r.error=r.cleanupError;var transport=e as NativeSerialTransportException;r.transportLost=transport!=null && transport.IsDisconnect;} }
+     try { serial.Dispose(); } catch(Exception e) { r.cleanupError=(r.cleanupError==null?"":r.cleanupError+"; ")+"Dispose: "+e.Message; if(r.error==null){r.state="error";r.error=r.cleanupError;} }
     }
     if(live) { r.elapsedSeconds=timer.Elapsed.TotalSeconds; r.measuredFps=r.frames/Math.Max(0.001,r.elapsedSeconds); if(wgc!=null)wgc.Metrics(r); if(pipeline!=null)pipeline.Metrics(r); }
     writeMetrics.Update(r,Stopwatch.GetTimestamp());
@@ -506,8 +520,8 @@ namespace JungleDesktop {
   }
  }
  class MainForm:Form {
-  ComboBox monitors=new ComboBox(),ports=new ComboBox(),rotate=new ComboBox(),backend=new ComboBox();NumericUpDown fps=new NumericUpDown();Button start=new Button(),stop=new Button(),refresh=new Button(),setup=new Button();Label status=new Label();NotifyIcon tray=new NotifyIcon();Thread worker;volatile bool stopping;bool closePending;bool autoWaiting;Stopwatch autoClock=new Stopwatch();System.Windows.Forms.Timer autoTimer=new System.Windows.Forms.Timer();string config=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"JungleDesktop","settings.txt");
-  public MainForm(bool auto,bool startInTray) {Text="JungleDesktop";Width=590;Height=300;FormBorderStyle=FormBorderStyle.FixedDialog;MaximizeBox=false;Label a=new Label(){Text="Monitor",Left=15,Top=20,Width=90};monitors.SetBounds(110,16,450,24);monitors.DropDownStyle=ComboBoxStyle.DropDownList;Label b=new Label(){Text="Device",Left=15,Top=55,Width=90};ports.SetBounds(110,51,150,24);ports.DropDownStyle=ComboBoxStyle.DropDownList;refresh.Text="Refresh";refresh.SetBounds(275,50,120,26);refresh.Click+=delegate{RefreshChoices();};Label c=new Label(){Text="Rotation",Left=15,Top=90};rotate.SetBounds(110,86,80,24);rotate.DropDownStyle=ComboBoxStyle.DropDownList;rotate.Items.AddRange(new object[]{"270","90"});rotate.SelectedIndex=0;Label d=new Label(){Text="USB FPS limit",Left=215,Top=90,Width=95};fps.SetBounds(310,86,55,24);fps.Minimum=1;fps.Maximum=120;fps.Value=50;Label be=new Label(){Text="Mode",Left=375,Top=90,Width=45};backend.SetBounds(425,86,100,24);backend.DropDownStyle=ComboBoxStyle.DropDownList;backend.Items.AddRange(new object[]{"wgc","gdi"});backend.SelectedIndex=0;start.Text="Start";start.SetBounds(110,125,100,30);stop.Text="Stop";stop.SetBounds(220,125,100,30);stop.Enabled=false;setup.Text="Setup";setup.SetBounds(330,125,100,30);setup.Click+=delegate{OpenSetup();};start.Click+=delegate{StartStream();};stop.Click+=delegate{StopStream();};status.SetBounds(15,170,550,60);status.Text="Ready";Controls.AddRange(new Control[]{a,monitors,b,ports,refresh,c,rotate,d,fps,be,backend,start,stop,setup,status});tray.Icon=SystemIcons.Application;tray.Text="JungleDesktop";tray.Visible=true;var menu=new ContextMenuStrip();menu.Items.Add("Open",null,delegate{Reveal();});menu.Items.Add("Exit",null,delegate{Close();});tray.ContextMenuStrip=menu;tray.DoubleClick+=delegate{Reveal();};Resize+=delegate{if(WindowState==FormWindowState.Minimized)Hide();};FormClosing+=delegate(object sender, FormClosingEventArgs e){if(worker!=null){e.Cancel=true;closePending=true;StopStream();return;}autoTimer.Stop();autoTimer.Dispose();tray.Visible=false;tray.Dispose();};RefreshChoices();LoadSettings();autoTimer.Interval=3000;autoTimer.Tick+=delegate{TryAutostart();};Shown+=delegate{if(startInTray){WindowState=FormWindowState.Minimized;Hide();}if(auto){autoWaiting=true;autoClock.Start();TryAutostart();}}; }
+  ComboBox monitors=new ComboBox(),ports=new ComboBox(),rotate=new ComboBox(),backend=new ComboBox();NumericUpDown fps=new NumericUpDown();Button start=new Button(),stop=new Button(),refresh=new Button(),setup=new Button();Label status=new Label();NotifyIcon tray=new NotifyIcon();Thread worker;volatile bool stopping;bool closePending;bool autoWaiting;bool reconnecting;string sessionUid;Stopwatch reconnectClock=new Stopwatch();Stopwatch autoClock=new Stopwatch();System.Windows.Forms.Timer autoTimer=new System.Windows.Forms.Timer();string config=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"JungleDesktop","settings.txt");
+  public MainForm(bool auto,bool startInTray) {Text="JungleDesktop";Width=590;Height=300;FormBorderStyle=FormBorderStyle.FixedDialog;MaximizeBox=false;Label a=new Label(){Text="Monitor",Left=15,Top=20,Width=90};monitors.SetBounds(110,16,450,24);monitors.DropDownStyle=ComboBoxStyle.DropDownList;Label b=new Label(){Text="Device",Left=15,Top=55,Width=90};ports.SetBounds(110,51,150,24);ports.DropDownStyle=ComboBoxStyle.DropDownList;refresh.Text="Refresh";refresh.SetBounds(275,50,120,26);refresh.Click+=delegate{RefreshChoices();};Label c=new Label(){Text="Rotation",Left=15,Top=90};rotate.SetBounds(110,86,80,24);rotate.DropDownStyle=ComboBoxStyle.DropDownList;rotate.Items.AddRange(new object[]{"270","90"});rotate.SelectedIndex=0;Label d=new Label(){Text="USB FPS limit",Left=215,Top=90,Width=95};fps.SetBounds(310,86,55,24);fps.Minimum=1;fps.Maximum=120;fps.Value=50;Label be=new Label(){Text="Mode",Left=375,Top=90,Width=45};backend.SetBounds(425,86,100,24);backend.DropDownStyle=ComboBoxStyle.DropDownList;backend.Items.AddRange(new object[]{"wgc","gdi"});backend.SelectedIndex=0;start.Text="Start";start.SetBounds(110,125,100,30);stop.Text="Stop";stop.SetBounds(220,125,100,30);stop.Enabled=false;setup.Text="Setup";setup.SetBounds(330,125,100,30);setup.Click+=delegate{OpenSetup();};start.Click+=delegate{StartStream();};stop.Click+=delegate{StopStream();};status.SetBounds(15,170,550,60);status.Text="Ready";Controls.AddRange(new Control[]{a,monitors,b,ports,refresh,c,rotate,d,fps,be,backend,start,stop,setup,status});tray.Icon=SystemIcons.Application;tray.Text="JungleDesktop";tray.Visible=true;var menu=new ContextMenuStrip();menu.Items.Add("Open",null,delegate{Reveal();});menu.Items.Add("Exit",null,delegate{Close();});tray.ContextMenuStrip=menu;tray.DoubleClick+=delegate{Reveal();};Resize+=delegate{if(WindowState==FormWindowState.Minimized)Hide();};FormClosing+=delegate(object sender, FormClosingEventArgs e){if(worker!=null){e.Cancel=true;closePending=true;StopStream();return;}reconnecting=false;autoTimer.Stop();autoTimer.Dispose();tray.Visible=false;tray.Dispose();};RefreshChoices();LoadSettings();autoTimer.Interval=3000;autoTimer.Tick+=delegate{if(reconnecting)TryReconnect();else TryAutostart();};Shown+=delegate{if(startInTray){WindowState=FormWindowState.Minimized;Hide();}if(auto){autoWaiting=true;autoClock.Start();TryAutostart();}}; }
   public void Reveal(){Show();WindowState=FormWindowState.Normal;BringToFront();Activate();}
   void OpenSetup(){
    string wizard=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"Setup-Wizard.ps1");
@@ -528,24 +542,55 @@ namespace JungleDesktop {
    bool ready=monitors.SelectedItem!=null && ports.SelectedItem!=null && ((MonitorItem)monitors.SelectedItem).Bounds.Width==1920 && ((MonitorItem)monitors.SelectedItem).Bounds.Height==462;
    int decision=Readiness(!autoWaiting,ready,autoClock.ElapsedMilliseconds);
    if(decision==1) { StartStream(); if(worker==null){autoWaiting=false;NotifyError(status.Text);} }
-   else if(decision==2) { autoWaiting=false;status.Text="Autostart timed out waiting for a matching monitor and device.";NotifyError(status.Text); }
-   else if(decision==3) { status.Text="Autostart: waiting for monitor and device…";autoTimer.Start(); }
+   else if(decision==2) { autoWaiting=false;stop.Enabled=false;start.Enabled=true;status.Text="Autostart timed out waiting for a matching monitor and device.";NotifyError(status.Text); }
+   else if(decision==3) { stop.Enabled=true;start.Enabled=false;status.Text="Autostart: waiting for monitor and device…";autoTimer.Start(); }
+  }
+  static bool MayReconnect(bool stopped,bool transportLost,bool validated,int frames,bool alreadyRetrying){return !stopped && transportLost && validated && (frames>0||alreadyRetrying);}
+  static bool InitialRetry(bool stopped,bool waiting,bool transient,long elapsed){return !stopped && waiting && transient && elapsed<120000;}
+  static bool FrameCompletesRetry(long frames){return frames>0;}
+  static bool UniquePort(int count){return count==1;}
+  public static void TestReconnect(){
+   if(!MayReconnect(false,true,true,1,false)||MayReconnect(true,true,true,1,false)||MayReconnect(false,false,true,1,false)||MayReconnect(false,true,false,1,false)||MayReconnect(false,true,true,0,false)||!MayReconnect(false,true,true,0,true))throw new Exception("Reconnect decision");
+   if(UniquePort(0)||!UniquePort(1)||UniquePort(2)||Readiness(false,true,120000)!=2)throw new Exception("Reconnect selection or timeout");
+   if(!InitialRetry(false,true,true,119999)||InitialRetry(false,true,true,120000)||InitialRetry(true,true,true,0)||InitialRetry(false,true,false,0)||FrameCompletesRetry(0)||!FrameCompletesRetry(1))throw new Exception("Startup retry policy");
+   if(!(new NativeSerialTransportException("missing",1167)).IsDisconnect || (new NativeSerialTransportException("busy",32)).IsDisconnect)throw new Exception("Transport classification");
+   if(!Protocol.IdentityMatches("one","one")||Protocol.IdentityMatches("one","two")||Protocol.IdentityMatches("one",null)||Protocol.DeviceUid("{\"data\":{\"uid\":\"unit-one\"}}")!="unit-one"||Protocol.DeviceUid("{\"data\":{}}")!=null)throw new Exception("Reconnect identity");
+  }
+  void PublishWaiting(string message){status.Text=message;try{StreamRunner.Publish(new StreamResult{state=message=="Stopped"?"stopped":"reconnecting",error=null},null);}catch(Exception e){status.Text="Status: "+e.Message;}}
+  void TryReconnect(){
+   autoTimer.Stop();if(!reconnecting||stopping||worker!=null)return;
+   if(reconnectClock.ElapsedMilliseconds>=120000){reconnecting=false;stop.Enabled=false;start.Enabled=true;status.Text="Reconnect timed out; select the device and start again.";NotifyError(status.Text);try{StreamRunner.Publish(new StreamResult{state="error",error=status.Text},null);}catch(Exception e){status.Text+=" Status: "+e.Message;}return;}
+   RefreshChoices();LoadSettings();
+   if(!UniquePort(ports.Items.Count)){ports.SelectedIndex=-1;PublishWaiting(ports.Items.Count>1?"Reconnect: multiple matching devices; select a device manually.":"Reconnect: waiting for the device…");autoTimer.Start();return;}
+   ports.SelectedIndex=0;
+   if(monitors.SelectedItem==null){PublishWaiting("Reconnect: waiting for the selected monitor…");autoTimer.Start();return;}
+   PublishWaiting("Reconnecting to the device…");StartStream();if(worker==null){reconnecting=false;start.Enabled=true;NotifyError(status.Text);}
   }
   void NotifyError(string message) { tray.BalloonTipTitle="JungleDesktop";tray.BalloonTipText=message;tray.BalloonTipIcon=ToolTipIcon.Error;tray.ShowBalloonTip(10000); }
   void SaveSettings(){Directory.CreateDirectory(Path.GetDirectoryName(config));File.WriteAllLines(config,new string[]{((MonitorItem)monitors.SelectedItem).Device,(string)ports.SelectedItem,(string)rotate.SelectedItem,fps.Value.ToString(),(string)backend.SelectedItem});}
-  void SetStatus(string t){if(IsDisposed||Disposing)return;try{BeginInvoke((Action)delegate{status.Text=t;if(t.StartsWith("Streaming:"))autoWaiting=false;if(t.StartsWith("Error:"))NotifyError(t);});}catch(InvalidOperationException){}}
-  void StartStream(){if(worker!=null)return;autoTimer.Stop();if(monitors.SelectedItem==null||ports.SelectedItem==null){status.Text="Select a monitor and a detected device.";return;}MonitorItem m=(MonitorItem)monitors.SelectedItem;if(m.Bounds.Width!=1920||m.Bounds.Height!=462){status.Text="The monitor must be 1920 × 462 pixels.";return;}string port=(string)ports.SelectedItem;int angle=int.Parse((string)rotate.SelectedItem),rate=(int)fps.Value;string selectedBackend=(string)backend.SelectedItem;try{SaveSettings();}catch(Exception e){status.Text="Could not save settings: "+e.Message;return;}stopping=false;start.Enabled=false;stop.Enabled=true;monitors.Enabled=ports.Enabled=rotate.Enabled=backend.Enabled=fps.Enabled=refresh.Enabled=false;worker=new Thread(delegate(){Run(m,port,angle,rate,selectedBackend);});worker.IsBackground=false;worker.Start();}
+  void SetStatus(string t){if(IsDisposed||Disposing)return;try{BeginInvoke((Action)delegate{status.Text=t;});}catch(InvalidOperationException){}}
+  void FirstFrame(){if(IsDisposed||Disposing)return;try{BeginInvoke((Action)delegate{if(!stopping && FrameCompletesRetry(1)){autoWaiting=false;reconnecting=false;}});}catch(InvalidOperationException){}}
+  void StartStream(){if(worker!=null)return;if(!reconnecting)sessionUid=null;autoTimer.Stop();if(monitors.SelectedItem==null||ports.SelectedItem==null){status.Text="Select a monitor and a detected device.";return;}MonitorItem m=(MonitorItem)monitors.SelectedItem;if(m.Bounds.Width!=1920||m.Bounds.Height!=462){status.Text="The monitor must be 1920 × 462 pixels.";return;}string port=(string)ports.SelectedItem;int angle=int.Parse((string)rotate.SelectedItem),rate=(int)fps.Value;string selectedBackend=(string)backend.SelectedItem;try{SaveSettings();}catch(Exception e){status.Text="Could not save settings: "+e.Message;return;}stopping=false;start.Enabled=false;stop.Enabled=true;monitors.Enabled=ports.Enabled=rotate.Enabled=backend.Enabled=fps.Enabled=refresh.Enabled=false;worker=new Thread(delegate(){Run(m,port,angle,rate,selectedBackend);});worker.IsBackground=false;worker.Start();}
   void Run(MonitorItem m, string name, int angle, int rate, string selectedBackend) {
-   StreamResult result=StreamRunner.Run(m.Device,m.Bounds,name,angle,rate,0,selectedBackend,"precise",0,1,delegate { return stopping; },SetStatus);
+   StreamResult result=StreamRunner.Run(m.Device,m.Bounds,name,angle,rate,0,selectedBackend,"precise",0,1,reconnecting?sessionUid:null,delegate { return stopping; },SetStatus,FirstFrame);
    if (!IsDisposed && !Disposing) try {
     BeginInvoke((Action)delegate {
      worker=null; start.Enabled=true; stop.Enabled=false;
      monitors.Enabled=ports.Enabled=rotate.Enabled=backend.Enabled=fps.Enabled=refresh.Enabled=true;
-     if(closePending) Close(); else if(autoWaiting && result.error!=null) { status.Text="Autostart: "+result.error+"; retrying…"; autoTimer.Start(); } else autoWaiting=false;
+     if(closePending) { Close(); return; }
+     if(result.frames>0 && result.deviceUid!=null)sessionUid=result.deviceUid;
+     if(MayReconnect(stopping,result.transportLost || (reconnecting && result.startupTransient),sessionUid!=null,(int)Math.Min(result.frames,int.MaxValue),reconnecting)) {
+      if(!reconnecting){reconnecting=true;reconnectClock.Restart();}autoWaiting=false;stop.Enabled=true;start.Enabled=false;PublishWaiting("Device connection lost; waiting to reconnect.");autoTimer.Start();
+     } else if(InitialRetry(stopping,autoWaiting,result.startupTransient,autoClock.ElapsedMilliseconds)) {
+      stop.Enabled=true;start.Enabled=false;PublishWaiting("Autostart: waiting for the device…");autoTimer.Start();
+     } else if(reconnecting && !stopping && result.error!=null) {
+      reconnecting=false;status.Text=result.error;NotifyError(status.Text);
+     } else {reconnecting=false;autoWaiting=false;if(result.error!=null&&!stopping){if(result.transportLost && sessionUid==null)status.Text=result.error+"; automatic reconnect unavailable because device identity is missing.";NotifyError(status.Text);}}
+
     });
    } catch (InvalidOperationException) { }
   }
-  void StopStream() { autoWaiting=false;autoTimer.Stop();stopping=true; stop.Enabled=false; status.Text="Stopping…"; }
+  void StopStream() { autoWaiting=false;reconnecting=false;autoTimer.Stop();stopping=true; stop.Enabled=false; start.Enabled=worker==null;status.Text=worker==null?"Stopped":"Stopping…"; if(worker==null)PublishWaiting("Stopped"); }
   class MonitorItem {public string Device;public Rectangle Bounds;bool primary;public MonitorItem(Screen s){Device=s.DeviceName;Bounds=s.Bounds;primary=s.Primary;}public override string ToString(){return Device+"  "+Bounds.Width+" × "+Bounds.Height+" @ "+Bounds.X+","+Bounds.Y+(primary?" (primary)":"");}}
  }
  static class Program {
@@ -553,7 +598,7 @@ namespace JungleDesktop {
   static string Arg(string[] a,string key){for(int i=0;i<a.Length-1;i++)if(a[i]==key)return a[i+1];return null;}
   static void Output(string s,string file){if(file!=null)File.WriteAllText(file,s);else {try{AttachConsole(-1);Console.WriteLine(s);}catch{}}}
   [DllImport("kernel32.dll")]static extern bool AttachConsole(int pid);
-  [STAThread] static int Main(string[] args){SetProcessDPIAware();string output=Arg(args,"--output");try{if(Array.IndexOf(args,"--version")>=0){Output("JungleDesktop 1.0.0",output);return 0;}if(Array.IndexOf(args,"--self-test")>=0){MainForm.TestReadiness();SenderPacer.SelfTest();WriteMetrics.SelfTest();Capture.TestRotation();FramePipeline.SelfTest();JpegStream.SelfTest();Protocol.ValidateInfo("{\"cmd\":\"info\",\"data\":{\"model\":\"D215-NOR-FL7707N-9.16inch-hor\",\"version\":\"3.2\",\"width\":1920,\"height\":462}}");byte[] c=Protocol.Command(0x11);if(BitConverter.ToString(c)!="55-AA-07-00-11-17-01")throw new Exception("command vector");byte[] e=Protocol.Envelope(new byte[]{255,216,255,217});if(BitConverter.ToString(e)!="04-00-00-00-FF-D8-FF-D9-B3-03")throw new Exception("envelope vector: "+BitConverter.ToString(e));using(Bitmap b=new Bitmap(462,1920)){byte[] jpg=Capture.Jpeg(b);using(Image img=Image.FromStream(new MemoryStream(jpg)))if(img.Width!=462||img.Height!=1920)throw new Exception("JPEG dimensions");}Output("PASS: buffered JPEG reader fragmentation and limits, sender pacing, write timing and rolling FPS, autostart readiness and cancellation, JPEG stream parser, bounded pipeline and stop, rotation 90/270 equivalence, nested device info, command vector, envelope checksum, JPEG baseline 4:2:0, dimensions and size",output);return 0;}if(Array.IndexOf(args,"--list-monitors")>=0){var b=new StringBuilder();foreach(Screen s in Screen.AllScreens)b.AppendLine(s.DeviceName+" "+s.Bounds+" primary="+s.Primary);Output(b.ToString(),output);return 0;}if(Array.IndexOf(args,"--stream-test")>=0){
+  [STAThread] static int Main(string[] args){SetProcessDPIAware();string output=Arg(args,"--output");try{if(Array.IndexOf(args,"--version")>=0){Output("JungleDesktop 1.0.1",output);return 0;}if(Array.IndexOf(args,"--self-test")>=0){MainForm.TestReadiness();MainForm.TestReconnect();SenderPacer.SelfTest();WriteMetrics.SelfTest();Capture.TestRotation();FramePipeline.SelfTest();JpegStream.SelfTest();Protocol.ValidateInfo("{\"cmd\":\"info\",\"data\":{\"model\":\"D215-NOR-FL7707N-9.16inch-hor\",\"version\":\"3.2\",\"width\":1920,\"height\":462}}");byte[] c=Protocol.Command(0x11);if(BitConverter.ToString(c)!="55-AA-07-00-11-17-01")throw new Exception("command vector");byte[] e=Protocol.Envelope(new byte[]{255,216,255,217});if(BitConverter.ToString(e)!="04-00-00-00-FF-D8-FF-D9-B3-03")throw new Exception("envelope vector: "+BitConverter.ToString(e));using(Bitmap b=new Bitmap(462,1920)){byte[] jpg=Capture.Jpeg(b);using(Image img=Image.FromStream(new MemoryStream(jpg)))if(img.Width!=462||img.Height!=1920)throw new Exception("JPEG dimensions");}Output("PASS: reconnect decisions and identity, buffered JPEG reader fragmentation and limits, sender pacing, write timing and rolling FPS, autostart readiness and cancellation, JPEG stream parser, bounded pipeline and stop, rotation 90/270 equivalence, nested device info, command vector, envelope checksum, JPEG baseline 4:2:0, dimensions and size",output);return 0;}if(Array.IndexOf(args,"--list-monitors")>=0){var b=new StringBuilder();foreach(Screen s in Screen.AllScreens)b.AppendLine(s.DeviceName+" "+s.Bounds+" primary="+s.Primary);Output(b.ToString(),output);return 0;}if(Array.IndexOf(args,"--stream-test")>=0){
     string port=Arg(args,"--port"), name=Arg(args,"--monitor"), chosenBackend=Arg(args,"--backend")??"wgc"; int seconds, angle, target=50;
     if(chosenBackend!="wgc"&&chosenBackend!="gdi")throw new Exception("Backend must be wgc or gdi");
     if(Array.IndexOf(args,"--timer")>=0 && Arg(args,"--timer")==null)throw new Exception("Specify timer sleep or precise");
@@ -567,7 +612,7 @@ namespace JungleDesktop {
     Screen selected=null; foreach(Screen screen in Screen.AllScreens)if(screen.DeviceName==name)selected=screen;
     if(selected==null||selected.Bounds.Width!=1920||selected.Bounds.Height!=462)throw new Exception("Specified 1920x462 monitor not found");
     if(port==null||!Protocol.FindPorts().Contains(port))throw new Exception("Port is not a matching VID/PID device");
-    StreamResult result=StreamRunner.Run(name,selected.Bounds,port,angle,target,seconds,chosenBackend,requestedTimer,captureOverride,encoderThreads,delegate{return false;},null);
+    StreamResult result=StreamRunner.Run(name,selected.Bounds,port,angle,target,seconds,chosenBackend,requestedTimer,captureOverride,encoderThreads,null,delegate{return false;},null,null);
     Output(StreamRunner.Json(result),output); return result.error==null&&result.frames>0?0:1;
    }if(Array.IndexOf(args,"--probe")>=0){string p=Arg(args,"--port");if(p==null||!Protocol.FindPorts().Contains(p))throw new Exception("Port is not a matching VID/PID device");using(var serial=Protocol.Port(p))Output(Protocol.Probe(serial),output);return 0;}bool created;using(var guiMutex=new Mutex(true,@"Local\JungleDesktop.Gui",out created)) { string eventName=@"Local\JungleDesktop.Reveal."+WindowsIdentity.GetCurrent().User.Value;
     if(!created) { for(int attempt=0;attempt<30;attempt++){try{using(var existing=EventWaitHandle.OpenExisting(eventName)){existing.Set();return 0;}}catch(WaitHandleCannotBeOpenedException){Thread.Sleep(100);}}MessageBox.Show("JungleDesktop is already running, but could not be contacted. Open it from the notification area.","JungleDesktop",MessageBoxButtons.OK,MessageBoxIcon.Information);return 1; }

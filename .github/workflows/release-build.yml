@@ -27,19 +27,19 @@ jobs:
         run: |
           $target = Join-Path $env:RUNNER_TEMP 'JungleDesktop-install-test'
           if (Test-Path -LiteralPath $target) { throw 'Test directory already exists' }
-          $setup = Start-Process .\dist\JungleDesktop-1.0-Setup.exe -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/NOICONS','/TASKS=',('/DIR="'+$target+'"')) -Wait -PassThru
+          $setup = Start-Process .\dist\JungleDesktop-1.0.1-Setup.exe -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/NOICONS','/TASKS=',('/DIR="'+$target+'"')) -Wait -PassThru
           if ($setup.ExitCode -ne 0) { throw 'Installer failed' }
           $version = Join-Path $env:RUNNER_TEMP 'jungledesktop-version.txt'
           $app = Start-Process (Join-Path $target 'JungleDesktop.exe') -ArgumentList @('--version','--output',('"'+$version+'"')) -Wait -PassThru
-          if ($app.ExitCode -ne 0 -or (Get-Content $version -Raw).Trim() -ne 'JungleDesktop 1.0.0') { throw 'Installed version check failed' }
+          if ($app.ExitCode -ne 0 -or (Get-Content $version -Raw).Trim() -ne 'JungleDesktop 1.0.1') { throw 'Installed version check failed' }
           $uninstall = Start-Process (Join-Path $target 'unins000.exe') -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait -PassThru
           if ($uninstall.ExitCode -ne 0 -or (Test-Path (Join-Path $target 'JungleDesktop.exe'))) { throw 'Uninstall failed' }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: JungleDesktop-Windows
           path: |
-            dist/JungleDesktop-1.0-Setup.exe
-            JungleDesktop-1.0-windows-x64.zip
+            dist/JungleDesktop-1.0.1-Setup.exe
+            JungleDesktop-1.0.1-windows-x64.zip
   portable:
     strategy:
       fail-fast: false
