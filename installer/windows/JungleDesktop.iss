@@ -62,4 +62,3 @@ begin
   Result := not FileExists(ShortcutPath);
   if not Result then Log('Existing startup shortcut preserved: ' + ShortcutPath);
 end;
-

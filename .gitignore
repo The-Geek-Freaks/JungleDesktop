@@ -19,3 +19,4 @@ portable/native/macos/virtual-display
 JungleDesktop-*.zip
 JungleDesktop-*.dmg
 JungleDesktop-*.tar.gz
+portable/native/macos/ci-observation.json

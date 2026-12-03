@@ -16,4 +16,3 @@ New-Item -ItemType Directory -Path $dist -Force | Out-Null
 if ($LASTEXITCODE -ne 0) { throw "Setup launcher compilation failed with exit code $LASTEXITCODE." }
 & $Compiler (Join-Path $PSScriptRoot 'installer\windows\JungleDesktop.iss')
 if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed with exit code $LASTEXITCODE." }
-

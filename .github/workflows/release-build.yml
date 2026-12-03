@@ -79,6 +79,7 @@ jobs:
         working-directory: portable
         run: |
           uv run pytest -q -p no:cacheprovider
+          uv run python native/linux/test_helper.py
           uv run python -m jungle_desktop_portable --self-test
       - name: Build macOS virtual display helper
         if: matrix.platform == 'macos'
@@ -121,6 +122,7 @@ jobs:
         working-directory: portable
         run: |
           cp ../LICENSE ../README.md ../THIRD_PARTY_NOTICES.md dist/JungleDesktop/
+          cp -R ../assets ../docs dist/JungleDesktop/
           cp install-linux-launcher.sh dist/JungleDesktop/
           tar -C dist -czf ../JungleDesktop-1.0-linux-x86_64.tar.gz JungleDesktop
       - name: Package macOS DMG
@@ -130,6 +132,7 @@ jobs:
           mkdir dmg
           cp -R dist/JungleDesktop.app dmg/
           cp ../LICENSE ../README.md ../THIRD_PARTY_NOTICES.md dmg/
+          cp -R ../assets ../docs dmg/
           ln -s /Applications dmg/Applications
           hdiutil create -volname JungleDesktop -srcfolder dmg -ov -format UDZO ../JungleDesktop-1.0-macos-${{ matrix.arch }}.dmg
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

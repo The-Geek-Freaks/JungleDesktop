@@ -37,8 +37,8 @@ The tested hardware is **Jungle Leopard D215-NOR-FL7707N-9.16inch-hor**, firmwar
 | Platform | Capture and virtual display | Validation |
 | --- | --- | --- |
 | Windows x64 | Native app; Windows Graphics Capture (WGC) or GDI. A separately installed Virtual Display Driver supplies the extra monitor. | Physical USB display, extended desktop, WGC and 270° rotation verified on the model above. |
-| Linux x86_64 | X11 capture; optional RandR virtual-display helper depends on the X server and window manager. Wayland and Xwayland are unsupported. | Automated and Xvfb checks cover logic and safe refusal. Successful virtual-display creation and physical USB end-to-end operation remain unverified. |
-| macOS arm64 / x86_64 | Screen capture requires permission; the optional helper uses a private macOS virtual-display API that may change or be unavailable. | Native helper and bundle build/test coverage is subject to release CI. Physical USB end-to-end operation remains unverified. |
+| Linux x86_64 | X11 capture; optional RandR virtual-display helper depends on the X server and window manager. Wayland and Xwayland are unsupported. | Standalone bundle, GUI construction and real X11 capture tested in CI. Successful RandR virtual-display creation on a desktop window manager and physical USB operation remain unverified. |
+| macOS arm64 / x86_64 | Screen capture requires permission; the optional helper uses a private macOS virtual-display API that may change or be unavailable. | App bundles, 1920 × 462 virtual-display creation and capture tested on macOS 15 Intel and macOS 26 Apple silicon in CI. Physical USB operation remains unverified. |
 
 Windows can report a **120 Hz virtual monitor**; this does not establish the panel's physical refresh or presentation rate. A separate Windows test reached 85.82 completed USB JPEG writes per second, which also does not establish physical refresh. See the [measurement notes](docs/performance.md) for methods and limits. Performance results from Windows should not be assumed for Linux or macOS.
 
@@ -60,7 +60,7 @@ Extract `JungleDesktop-1.0-linux-x86_64.tar.gz` and start the bundled applicatio
 
 ### macOS
 
-Open the DMG matching your Mac's architecture: `JungleDesktop-1.0-macos-arm64.dmg` for Apple silicon or `JungleDesktop-1.0-macos-x86_64.dmg` for Intel. Launch the application as your normal user and grant Screen Recording permission when macOS requests it. **Create virtual display** starts an optional helper; its virtual screen lasts while the helper is running and is released on normal application exit. The helper uses a private API and may not work on every macOS version. The macOS capture currently does not include the mouse cursor. The app is unsigned and unnotarized, so macOS may block it; do not disable system security protections to run it.
+Open the DMG matching your Mac's architecture: `JungleDesktop-1.0-macos-arm64.dmg` for Apple silicon or `JungleDesktop-1.0-macos-x86_64.dmg` for Intel. Launch the application as your normal user and grant Screen Recording permission when macOS requests it. **Create virtual display** starts an optional helper; its virtual screen lasts while the helper is running and is released on normal application exit. The helper uses a private API and may not work on every macOS version. The macOS capture currently does not include the mouse cursor. The app uses ad-hoc signing rather than an Apple Developer ID and is not notarized, so macOS may block it; do not disable system security protections to run it.
 
 ## Troubleshooting and removal
 
