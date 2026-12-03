@@ -1,0 +1,142 @@
+name: Build and verify
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build native Windows app
+        shell: powershell
+        run: .\build.ps1
+      - name: Self-test and installer decisions
+        shell: powershell
+        run: |
+          $p = Start-Process .\JungleDesktop.exe -ArgumentList '--self-test' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw 'Application self-test failed' }
+          .\tests\Driver-Lifecycle.Tests.ps1
+      - name: Build portable ZIP and installer
+        shell: powershell
+        run: |
+          .\package.ps1
+          .\Build-Installer.ps1
+      - name: Isolated install and uninstall
+        shell: powershell
+        run: |
+          $target = Join-Path $env:RUNNER_TEMP 'JungleDesktop-install-test'
+          if (Test-Path -LiteralPath $target) { throw 'Test directory already exists' }
+          $setup = Start-Process .\dist\JungleDesktop-1.0-Setup.exe -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/NOICONS','/TASKS=',('/DIR="'+$target+'"')) -Wait -PassThru
+          if ($setup.ExitCode -ne 0) { throw 'Installer failed' }
+          $version = Join-Path $env:RUNNER_TEMP 'jungledesktop-version.txt'
+          $app = Start-Process (Join-Path $target 'JungleDesktop.exe') -ArgumentList @('--version','--output',('"'+$version+'"')) -Wait -PassThru
+          if ($app.ExitCode -ne 0 -or (Get-Content $version -Raw).Trim() -ne 'JungleDesktop 1.0.0') { throw 'Installed version check failed' }
+          $uninstall = Start-Process (Join-Path $target 'unins000.exe') -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait -PassThru
+          if ($uninstall.ExitCode -ne 0 -or (Test-Path (Join-Path $target 'JungleDesktop.exe'))) { throw 'Uninstall failed' }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: JungleDesktop-Windows
+          path: |
+            dist/JungleDesktop-1.0-Setup.exe
+            JungleDesktop-1.0-windows-x64.zip
+  portable:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-22.04
+            platform: linux
+            arch: x86_64
+          - os: macos-15
+            platform: macos
+            arch: arm64
+          - os: macos-15-intel
+            platform: macos
+            arch: x86_64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: '0.11.1'
+          enable-cache: false
+      - name: Linux runtime dependencies
+        if: matrix.platform == 'linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends xvfb xauth x11-xserver-utils libx11-6 libxrandr2 libxfixes3 libxcb-cursor0 libxcb-xinerama0 libxkbcommon-x11-0 libegl1 libgl1
+      - name: Install locked Python dependencies
+        working-directory: portable
+        run: uv sync --locked --group dev
+      - name: Unit and protocol tests
+        working-directory: portable
+        run: |
+          uv run pytest -q -p no:cacheprovider
+          uv run python -m jungle_desktop_portable --self-test
+      - name: Build macOS virtual display helper
+        if: matrix.platform == 'macos'
+        working-directory: portable/native/macos
+        run: |
+          clang -fobjc-arc -Wall -Wextra -O2 -framework Foundation -framework AppKit -framework CoreGraphics virtual-display.m -o virtual-display
+          ./virtual-display --self-test
+      - name: GUI construction smoke
+        working-directory: portable
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: uv run python -m jungle_desktop_portable --gui-smoke
+      - name: Real isolated X11 capture
+        if: matrix.platform == 'linux'
+        working-directory: portable
+        run: xvfb-run -a -s '-screen 0 1920x462x24' uv run python -m jungle_desktop_portable --capture-smoke
+      - name: macOS virtual display observation
+        if: matrix.platform == 'macos'
+        working-directory: portable
+        run: uv run python native/macos/ci_probe.py
+      - name: Build standalone app
+        working-directory: portable
+        run: uv run pyinstaller JungleDesktop.spec --noconfirm
+      - name: Verify Linux bundle
+        if: matrix.platform == 'linux'
+        working-directory: portable
+        run: |
+          ./dist/JungleDesktop/JungleDesktop --self-test
+          xvfb-run -a -s '-screen 0 1920x462x24' ./dist/JungleDesktop/JungleDesktop --capture-smoke
+          QT_QPA_PLATFORM=offscreen ./dist/JungleDesktop/JungleDesktop --gui-smoke
+      - name: Verify macOS bundle
+        if: matrix.platform == 'macos'
+        working-directory: portable
+        run: |
+          ./dist/JungleDesktop.app/Contents/MacOS/JungleDesktop --self-test
+          QT_QPA_PLATFORM=offscreen ./dist/JungleDesktop.app/Contents/MacOS/JungleDesktop --gui-smoke
+          codesign --verify --deep --strict --verbose=2 ./dist/JungleDesktop.app
+      - name: Package Linux
+        if: matrix.platform == 'linux'
+        working-directory: portable
+        run: |
+          cp ../LICENSE ../README.md ../THIRD_PARTY_NOTICES.md dist/JungleDesktop/
+          cp install-linux-launcher.sh dist/JungleDesktop/
+          tar -C dist -czf ../JungleDesktop-1.0-linux-x86_64.tar.gz JungleDesktop
+      - name: Package macOS DMG
+        if: matrix.platform == 'macos'
+        working-directory: portable
+        run: |
+          mkdir dmg
+          cp -R dist/JungleDesktop.app dmg/
+          cp ../LICENSE ../README.md ../THIRD_PARTY_NOTICES.md dmg/
+          ln -s /Applications dmg/Applications
+          hdiutil create -volname JungleDesktop -srcfolder dmg -ov -format UDZO ../JungleDesktop-1.0-macos-${{ matrix.arch }}.dmg
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: JungleDesktop-${{ matrix.platform }}-${{ matrix.arch }}
+          path: |
+            JungleDesktop-1.0-linux-*.tar.gz
+            JungleDesktop-1.0-macos-*.dmg
+            portable/native/macos/ci-observation.json
+          if-no-files-found: error

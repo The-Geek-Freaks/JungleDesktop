@@ -1,94 +1,76 @@
-# JungleDesktop — turn your Jungle Leopard USB display into a Windows desktop
+# JungleDesktop — Jungle Leopard USB display as an extended desktop
 
-That little display showing CPU temperatures can do more. **JungleDesktop turns a supported Jungle Leopard USB panel into extra Windows desktop space**: drag a normal window off your main screen and onto the panel. Keep a music player, chat, or a small code window nearby while you work.
+Turn a supported Jungle Leopard USB display into extra desktop space for **Windows, Linux or macOS**. Drag a window onto the small screen to keep music, chat, or a compact tool in view while you work. JungleDesktop is open source and sends the picture locally over USB.
 
-![Conceptual view of a Windows desktop extended onto a narrow USB display beneath the main monitor](assets/hero.png)
+![Conceptual view of a desktop extended onto a narrow USB display beneath the main monitor](assets/hero.png)
 
 *Conceptual illustration; the tested hardware may look different.*
 
-[![Build](https://github.com/The-Geek-Freaks/JungleDesktop/actions/workflows/build.yml/badge.svg)](https://github.com/The-Geek-Freaks/JungleDesktop/actions/workflows/build.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE) [![Windows](https://img.shields.io/badge/platform-Windows%20x64-0078D6)](https://github.com/The-Geek-Freaks/JungleDesktop)
+[![Build](https://github.com/The-Geek-Freaks/JungleDesktop/actions/workflows/release-build.yml/badge.svg)](https://github.com/The-Geek-Freaks/JungleDesktop/actions/workflows/release-build.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-**[Download JungleDesktop v0.1.3 for Windows](https://github.com/The-Geek-Freaks/JungleDesktop/releases/tag/v0.1.3)** · [Quick start](#quick-start) · [Compatibility](#compatibility)
+**[Download JungleDesktop 1.0](https://github.com/The-Geek-Freaks/JungleDesktop/releases/tag/v1.0.0)** · [Quick start](#quick-start) · [Compatibility and test status](#compatibility-and-test-status)
 
-**[Get the Jungle Leopard display on Amazon.de ↗](https://www.amazon.de/dp/B0G1YBL3GQ?tag=theg08-21)** — affiliate link. As an Amazon Associate, The Geek Freaks earns from qualifying purchases. Check the [tested model and firmware](#compatibility) before installing; a retail listing does not guarantee a particular hardware revision.
+**[Get the Jungle Leopard display on Amazon.de ↗](https://www.amazon.de/dp/B0G1YBL3GQ?tag=theg08-21)** — affiliate link. As an Amazon Associate, The Geek Freaks earns from qualifying purchases. A retail listing does not guarantee the tested hardware revision; check the model and firmware below.
 
 ## From a status panel to extra screen space
 
-![Conceptual before-and-after comparison: a USB status display showing system statistics becomes a place for a Windows application window](assets/before-after.png)
+![Conceptual before-and-after comparison: system statistics on a USB panel give way to a desktop application window](assets/before-after.png)
 
 *Conceptual illustration.*
 
-The panel stays connected over USB. Windows sees an additional desktop area, and you choose what to put there using ordinary windows. JungleDesktop runs in the notification area, so it can keep sending the picture while you use the rest of your PC.
+The panel stays connected over USB. Your operating system draws an extra desktop area and JungleDesktop sends its picture to the physical panel. You choose the window to put there.
 
-## How does a USB panel become a desktop?
-
-![Conceptual diagram showing a Windows virtual monitor captured by JungleDesktop and sent as JPEG frames over USB to the physical Jungle Leopard panel](assets/how-it-works.png)
+![Conceptual diagram of a software monitor captured by JungleDesktop and sent as JPEG frames over USB to the physical panel](assets/how-it-works.png)
 
 *Conceptual illustration.*
 
-1. **The driver creates a software monitor.** Virtual Display Driver adds an extra display to Windows, even though the panel is not connected as a conventional monitor.
-2. **Windows draws your windows there.** Arrange the virtual monitor in Windows display settings, then drag a window onto that area.
-3. **JungleDesktop sends the picture to the real panel.** The app captures the virtual screen, turns the images into JPEG frames, and transfers them over USB. Windows Graphics Capture (WGC) is the recommended capture method for the tested setup; GDI is an alternative.
+1. A **virtual display** provides an extra software screen for the operating system to draw on.
+2. Arrange it in your display settings and drag a window onto that area.
+3. JungleDesktop captures the selected screen, encodes JPEG frames, and transfers them to the panel over USB.
 
-The display's firmware is not flashed, and its USB connection is not converted into HDMI. The app translates the software monitor's picture into the panel's USB protocol.
+The virtual display is a software monitor, not the physical panel itself. JungleDesktop bridges the two: it does not flash the panel firmware or convert its USB connection to HDMI.
 
-## Compatibility
+## Compatibility and test status
 
-| Hardware | Status |
-| --- | --- |
-| Jungle Leopard D215-NOR-FL7707N-9.16inch-hor, firmware 3.2, 1920 × 462, USB VID 33C3 / PID 7792 | Tested with an extended desktop, WGC, 270° rotation and the USB measurement below. |
-| Other models or firmware | Unknown; the application rejects unmatched devices. |
+The tested hardware is **Jungle Leopard D215-NOR-FL7707N-9.16inch-hor**, firmware **3.2**, 1920 × 462, USB VID `33C3` / PID `7792`. Other models and firmware are unknown and unmatched devices are rejected. The manufacturer's app and JungleDesktop cannot use the same USB device simultaneously.
 
-Windows x64, the .NET Framework 4.x runtime, and a free USB connection to the display are required. WGC requires FFmpeg with the `gfxcapture` filter. Install it with `winget install --id Gyan.FFmpeg --exact`, reopen your terminal, and check `ffmpeg -filters | findstr gfxcapture`. Version 8.1.2 was tested. The app searches `tools\ffmpeg.exe` beside the application, the WinGet links directory, and PATH. GDI is an alternative capture method. The tested display and manufacturer application cannot use the USB device at the same time.
+| Platform | Capture and virtual display | Validation |
+| --- | --- | --- |
+| Windows x64 | Native app; Windows Graphics Capture (WGC) or GDI. A separately installed Virtual Display Driver supplies the extra monitor. | Physical USB display, extended desktop, WGC and 270° rotation verified on the model above. |
+| Linux x86_64 | X11 capture; optional RandR virtual-display helper depends on the X server and window manager. Wayland and Xwayland are unsupported. | Automated and Xvfb checks cover logic and safe refusal. Successful virtual-display creation and physical USB end-to-end operation remain unverified. |
+| macOS arm64 / x86_64 | Screen capture requires permission; the optional helper uses a private macOS virtual-display API that may change or be unavailable. | Native helper and bundle build/test coverage is subject to release CI. Physical USB end-to-end operation remains unverified. |
 
-## Performance: three different numbers
-
-The recommended default is now **50 paced USB frames/s**, with a separate WGC capture target of at least 60 FPS. The sender selects the newest available picture after waiting and never sends catch-up bursts. v0.1.3 uses one WGC encoder thread, a buffered JPEG reader, and a high-resolution waitable timer when available; the timer reports a fallback to sleep if unavailable. In a controlled PC-side test, median paint-to-complete-JPEG time fell from 35 to 17 ms. The operator also reported more direct response with motion remaining calm. These observations are not panel VSync or an instrumented capture-to-glass latency measurement, and do not claim to eliminate LCD pixel trails.
-
-Windows can report the **virtual monitor at 120 Hz**. Earlier throughput tests reached **85.82 USB JPEG frames/s**, but a high write count does not prove smooth motion or physical refresh. The physical panel's actual presentation rate remains unmeasured. [Measurement notes](docs/performance.md) separate these values and document the pacing comparison.
+Windows can report a **120 Hz virtual monitor**; this does not establish the panel's physical refresh or presentation rate. A separate Windows test reached 85.82 completed USB JPEG writes per second, which also does not establish physical refresh. See the [measurement notes](docs/performance.md) for methods and limits. Performance results from Windows should not be assumed for Linux or macOS.
 
 ## Quick start
 
-1. Download the [v0.1.3 release](https://github.com/The-Geek-Freaks/JungleDesktop/releases/tag/v0.1.3), extract it to a permanent folder, and connect the display.
-2. In PowerShell from that folder, run `powershell -NoProfile -ExecutionPolicy Bypass -File .\Get-Dependencies.ps1`. It downloads the two pinned driver archives, verifies SHA-256 and expected signatures, and stores the extracted files under your local app data. Internet is needed for this step.
-3. Run `Setup-Monitor.cmd` and accept the Windows administrator prompt. It installs the virtual display driver only if no existing installation or configuration is detected. If a reboot is requested, restart Windows.
-4. Run `powershell -NoProfile -ExecutionPolicy Bypass -File .\Configure-Monitor.ps1 -Apply` to place the 1920 × 462 virtual monitor centered below the primary display at 120 Hz. Use Windows display settings to arrange it differently afterward. Running the script without `-Apply` only reports displays.
-5. Launch `JungleDesktop.exe`, select the virtual screen and display, and start. Choose WGC, rotation 270°, and **USB FPS limit 50** for the tested setup. Existing saved settings are preserved, so users upgrading from an earlier 120-FPS configuration should change the limit explicitly. Minimize to the tray; exit from the window or tray to release USB. Drag a window below the primary monitor to reach the extended desktop.
+Download the appropriate file from the [1.0 release](https://github.com/The-Geek-Freaks/JungleDesktop/releases/tag/v1.0.0). Connect the display and close the manufacturer's display app before starting JungleDesktop.
 
-Optional: run `Enable-Autostart.ps1` to add a shortcut for the **current user at sign-in**, not at machine boot. Startup can wait up to 120 seconds for the display. `Disable-Autostart.ps1` removes that shortcut. Neither script needs administrator rights.
+### Windows x64
 
+1. Run `JungleDesktop-1.0-Setup.exe`. The per-user installer adds Start menu entries and offers sign-in autostart as an opt-in. The application and installer are unsigned; Windows may display a publisher warning.
+2. Open the **Setup wizard** from the Start menu or the app's **Setup** button. Use its buttons to download the pinned, verified driver files, install the virtual driver with administrator approval, and configure the monitor. Configure FFmpeg explicitly using the wizard if WGC is wanted. An existing virtual driver is detected rather than overwritten.
+3. Launch JungleDesktop, select the virtual screen and USB device, choose WGC and 270° rotation, and start. The tested starting point is a 50 USB-FPS limit. Arrange the virtual monitor in Windows display settings, then drag a window onto it. FFmpeg must support `gfxcapture`; GDI is an alternative.
 
-## Troubleshooting
+The `JungleDesktop-1.0-windows-x64.zip` release is available for portable use. Optional autostart runs after the user signs in; it does not run before login.
 
-- **No display / install refused:** the installer deliberately refuses to overwrite an existing Virtual Display Driver device or `C:\VirtualDisplayDriver` configuration. Inspect that installation before proceeding. A failed install retains an administrator-only ownership record and install log in `%ProgramData%\JungleDesktop`; do not share the log without redacting device IDs and paths. The removal tool can clean a recorded empty or config-only partial installation, and fails closed if ownership or device evidence is incomplete.
-- **No WGC capture:** check the FFmpeg executable and `ffmpeg -filters` for `gfxcapture`. Select GDI if your FFmpeg build lacks it. Protected video content can be excluded by Windows.
-- **USB busy or disconnected:** exit the manufacturer app before starting JungleDesktop. If a cable or topology changes, refresh the selection and start again. Exit JungleDesktop before opening the manufacturer app.
-- **Unexpected orientation or position:** use 270° for the tested unit; move the virtual monitor in Windows display settings. JPEG compression can soften small colored text.
-- **Tearing or trailing:** start with the paced 50-FPS profile. Lowering only the capture limit was not enough in the reported case. The USB sender has no confirmed panel-VSync feedback, and LCD pixel response can still cause trails. The status shows a rolling two-second USB rate; zero during an unchanged desktop can be normal.
-- **Startup:** check the current user's Startup folder and sign-in session. A startup shortcut cannot run before login.
+### Linux x86_64
 
-## Uninstall
+Extract `JungleDesktop-1.0-linux-x86_64.tar.gz` and start the bundled application from a **native X11 session**. The optional `install-linux-launcher.sh` installs a per-user desktop launcher. Select an existing suitable display, or try **Create virtual display** where the X server and window manager support it. If virtual-display creation is unavailable, the application reports the failure; an existing output or explicit capture region can still be used. The optional helper requires `xrandr` with RandR 1.5 and libX11. Grant your normal user appropriate serial-device access using your distribution's device-access rules or group (often `dialout`); do not run the desktop app as root or make the device globally writable. Log out and back in if a group change requires it.
 
-Exit JungleDesktop and disable autostart. Run `Remove-Monitor.cmd` as administrator to remove only device instances recorded by this installation and the unchanged owned configuration. The uninstaller refuses unknown devices, a missing ownership marker, or a modified configuration. The Windows driver-store package may remain. Remove the extracted application folder and `%LOCALAPPDATA%\JungleDesktop` when no longer needed; the latter contains application settings and downloaded dependencies. The administrator-only `%ProgramData%\JungleDesktop` retains the installation record and log for inspection. No manufacturer application or firmware is modified.
+### macOS
 
-## Build and test
+Open the DMG matching your Mac's architecture: `JungleDesktop-1.0-macos-arm64.dmg` for Apple silicon or `JungleDesktop-1.0-macos-x86_64.dmg` for Intel. Launch the application as your normal user and grant Screen Recording permission when macOS requests it. **Create virtual display** starts an optional helper; its virtual screen lasts while the helper is running and is released on normal application exit. The helper uses a private API and may not work on every macOS version. The macOS capture currently does not include the mouse cursor. The app is unsigned and unnotarized, so macOS may block it; do not disable system security protections to run it.
 
-From a source checkout on Windows x64:
+## Troubleshooting and removal
 
-```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
-powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\Driver-Lifecycle.Tests.ps1
-$p = Start-Process .\JungleDesktop.exe -ArgumentList '--self-test' -Wait -PassThru
-if ($p.ExitCode -ne 0) { throw "Self-test failed: $($p.ExitCode)" }
-powershell -NoProfile -ExecutionPolicy Bypass -File .\package.ps1
-```
+- **No device:** check the model and firmware, USB connection and serial permissions; close the manufacturer's app and refresh the device list. Do not share device serial numbers or unredacted logs in an issue.
+- **Windows setup:** the wizard checks prerequisites. Driver installation needs UAC approval; the app itself does not. WGC requires FFmpeg with `gfxcapture` (`ffmpeg -filters | findstr gfxcapture`). If unavailable, install it through the wizard or select GDI.
+- **Linux:** use native X11, not Wayland or Xwayland. Virtual-display creation depends on the current graphics setup; an existing output or capture region is an alternative.
+- **macOS:** check Screen Recording permission and whether macOS permits the unsigned app to open. A virtual display depends on the private API being present and supported.
+- **Orientation or position:** use 270° for the tested panel and arrange the software monitor in the OS display settings. JPEG compression can soften small colored text. Protected video surfaces may not be capturable.
+- **Remove:** exit JungleDesktop. On Windows, use the Start menu uninstaller for the application; the separate virtual driver can be removed with the provided `Remove-Monitor.cmd`, which checks its ownership record and unchanged configuration. The Windows driver-store package may remain. Linux and macOS bundles can be removed from their extracted or installed location; their virtual helpers stop with the app on normal exit.
 
-The self-test checks protocol, JPEG and capture-pipeline logic without a connected device; it does not prove physical display output. The release packaging script uses an explicit allowlist, excluding local settings, logs, recovery data, and downloaded driver binaries. See [third-party notices](THIRD_PARTY_NOTICES.md) and [contributing](CONTRIBUTING.md).
+## Privacy and development
 
-The JungleDesktop executable is currently unsigned. The separately downloaded driver and installation utility are signature-checked; release assets include a SHA-256 checksum.
-
-## Privacy and design
-
-Frames travel locally over USB; JungleDesktop has no upload service and does not save screen recordings. The dependency download contacts GitHub only when you run it. Settings and a small status file live under `%LOCALAPPDATA%\JungleDesktop`. The signed virtual driver creates an additional Windows display, the app captures only the selected screen, and a bounded pipeline sends JPEG frames over the USB serial connection. Static desktop content can yield fewer new WGC frames; keepalives maintain the image.
-
-Driver sources: [Virtual Display Driver 26.12.3](https://github.com/VirtualDrivers/Virtual-Display-Driver/releases/tag/26.12.3), [NefCon 1.21.1](https://github.com/nefarius/nefcon/releases/tag/v1.21.1). Protocol reference: [infopanel-1](https://github.com/emaspa/infopanel-1/blob/all-changes/JL-PROTOCOL.md). FFmpeg filter: [gfxcapture](https://ffmpeg.org/ffmpeg-filters.html#gfxcapture). JungleDesktop is MIT licensed; third-party licenses are separate.
+Screen frames are sent locally to the USB display. JungleDesktop has no upload service and does not save screen recordings. On Windows, dependency downloads contact their publishers only when requested. See [contributing](CONTRIBUTING.md), [performance methodology](docs/performance.md), and [third-party notices](THIRD_PARTY_NOTICES.md). The project is MIT licensed; third-party components have their own licenses.

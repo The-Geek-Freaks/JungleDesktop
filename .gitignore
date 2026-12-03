@@ -9,3 +9,13 @@ driver/*.cat
 driver/*.inf
 driver/*.exe
 tools/ffmpeg.exe
+dist/
+build/
+.venv/
+__pycache__/
+.pytest_cache/
+*.pyc
+portable/native/macos/virtual-display
+JungleDesktop-*.zip
+JungleDesktop-*.dmg
+JungleDesktop-*.tar.gz
