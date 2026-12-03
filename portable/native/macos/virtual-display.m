@@ -24,6 +24,53 @@ static BOOL active(CGDirectDisplayID target) {
     return found;
 }
 
+static BOOL desired_geometry(CGDirectDisplayID ident) {
+    CGRect b = CGDisplayBounds(ident);
+    return b.size.width == 1920 && b.size.height == 462 &&
+        CGDisplayPixelsWide(ident) == 1920 && CGDisplayPixelsHigh(ident) == 462;
+}
+
+// Called only for the newly created display, and never for the main display.
+static BOOL select_desired_mode(CGDirectDisplayID ident) {
+    if (CGDisplayIsMain(ident)) return NO;
+    CFArrayRef modes = CGDisplayCopyAllDisplayModes(ident, NULL);
+    if (!modes) return NO;
+    BOOL attempted = NO;
+    for (CFIndex i = 0; i < CFArrayGetCount(modes); i++) {
+        CGDisplayModeRef m = (CGDisplayModeRef)CFArrayGetValueAtIndex(modes, i);
+        double hz = CGDisplayModeGetRefreshRate(m);
+        if (CGDisplayModeGetWidth(m) == 1920 && CGDisplayModeGetHeight(m) == 462 &&
+            CGDisplayModeGetPixelWidth(m) == 1920 && CGDisplayModeGetPixelHeight(m) == 462 &&
+            hz >= 59.9 && hz <= 60.1) {
+            CGError error = CGDisplaySetDisplayMode(ident, m, NULL);
+            fprintf(stderr, "Selecting 1920x462@%.2f mode: CGError %d\n", hz, (int)error);
+            attempted = YES;
+            break;
+        }
+    }
+    CFRelease(modes);
+    return attempted;
+}
+
+static void print_geometry(CGDirectDisplayID ident) {
+    CGRect b = CGDisplayBounds(ident);
+    fprintf(stderr, "Virtual display %u: bounds=(%.0f,%.0f %.0fx%.0f), pixels=%zux%zu, main=%d\n",
+            ident, b.origin.x, b.origin.y, b.size.width, b.size.height,
+            CGDisplayPixelsWide(ident), CGDisplayPixelsHigh(ident), CGDisplayIsMain(ident));
+    CFArrayRef modes = CGDisplayCopyAllDisplayModes(ident, NULL);
+    if (!modes) { fprintf(stderr, "Display modes unavailable\n"); return; }
+    CFIndex count = CFArrayGetCount(modes);
+    fprintf(stderr, "Available modes: %ld\n", (long)count);
+    for (CFIndex i = 0; i < count && i < 100; i++) {
+        CGDisplayModeRef m = (CGDisplayModeRef)CFArrayGetValueAtIndex(modes, i);
+        fprintf(stderr, "  %zux%zu pixels=%zux%zu refresh=%.2f\n",
+                CGDisplayModeGetWidth(m), CGDisplayModeGetHeight(m),
+                CGDisplayModeGetPixelWidth(m), CGDisplayModeGetPixelHeight(m),
+                CGDisplayModeGetRefreshRate(m));
+    }
+    if (count > 100) fprintf(stderr, "  (remaining modes omitted)\n");
+    CFRelease(modes);
+}
 int main(int argc, const char *argv[]) {
     @autoreleasepool {
         BOOL selfTest = argc == 2 && strcmp(argv[1], "--self-test") == 0;
@@ -69,15 +116,21 @@ int main(int argc, const char *argv[]) {
             if (![display applySettings:settings]) { fprintf(stderr, "Unable to apply virtual display settings\n"); return 1; }
             CGDirectDisplayID ident = display.displayID;
             NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:10.0];
-            while (!stopped && !active(ident) && [deadline timeIntervalSinceNow] > 0) {
+            BOOL modeAttempted = NO;
+            while (!stopped && [deadline timeIntervalSinceNow] > 0) {
+                if (ident && active(ident)) {
+                    if (desired_geometry(ident)) break;
+                    if (!modeAttempted) modeAttempted = select_desired_mode(ident);
+                }
                 [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.1]];
             }
             if (stopped) return 0;
-            if (!ident || !active(ident)) { fprintf(stderr, "Virtual display did not become active\n"); return 1; }
+            if (!ident || !active(ident)) { fprintf(stderr, "Virtual display did not become active (id=%u)\n", ident); return 1; }
             CGRect bounds = CGDisplayBounds(ident);
-            if (bounds.size.width != 1920 || bounds.size.height != 462 ||
-                CGDisplayPixelsWide(ident) != 1920 || CGDisplayPixelsHigh(ident) != 462) {
-                fprintf(stderr, "Virtual display has unexpected dimensions\n"); return 1;
+            if (!desired_geometry(ident)) {
+                fprintf(stderr, "Virtual display has unexpected dimensions after waiting 10 seconds\n");
+                print_geometry(ident);
+                return 1;
             }
             printf("{\"ready\":true,\"display_id\":%u,\"left\":%.0f,\"top\":%.0f,\"width\":%.0f,\"height\":%.0f}\n", ident, bounds.origin.x, bounds.origin.y, bounds.size.width, bounds.size.height);
             fflush(stdout);

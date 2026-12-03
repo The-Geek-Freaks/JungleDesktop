@@ -11,4 +11,3 @@ On shutdown the helper removes only its uniquely named monitor if its geometry s
 If the server does not support this method, use an **existing X11 output** instead: configure an already available, connected output with the desktop's normal display settings, then capture its actual geometry from `xrandr --query`. This requires an actual suitable output and is not an automatically created extra screen.
 
 RandR monitor syntax: https://gitlab.freedesktop.org/xorg/app/xrandr/-/blob/master/xrandr.man
-

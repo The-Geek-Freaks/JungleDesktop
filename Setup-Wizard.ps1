@@ -40,27 +40,60 @@ $configure = Add-Button 'Configure virtual monitor' 18 300 210
 $ffmpeg = Add-Button 'Install FFmpeg with winget' 240 300 220
 $launch = Add-Button 'Open JungleDesktop' 472 300 196
 $close = Add-Button 'Close' 533 400 135
+$script:driverCheckOk = $false
+$script:driverCount = 0
+$install.Enabled = $false
+$script:checkProcess = $null
+$script:checkTimer = New-Object Windows.Forms.Timer
+$script:checkTimer.Interval = 200
+$script:checkTimer.Add_Tick({
+ if (-not $script:checkProcess) { return }
+ $script:checkProcess.Refresh()
+ if ($script:checkProcess.HasExited) {
+  $script:checkTimer.Stop()
+  try {
+   $json = $script:checkOutput.GetAwaiter().GetResult()
+   if ($script:checkProcess.ExitCode -ne 0) { throw 'Device query failed.' }
+   $result = $json | ConvertFrom-Json -ErrorAction Stop
+   $script:driverCount = [int]$result.count; $script:driverCheckOk = $true
+   $status.Text = $result.message
+  } catch { $status.Text = "Prerequisite check failed: $($_.Exception.Message)" }
+  $install.Enabled = $script:driverCheckOk -and $script:driverCount -eq 0
+  $script:checkProcess.Dispose(); $script:checkProcess = $null
+ } elseif (([DateTime]::UtcNow - $script:checkStarted).TotalSeconds -ge 10) {
+  $script:checkTimer.Stop(); try { $script:checkProcess.Kill() } catch {}
+  $script:checkProcess.Dispose(); $script:checkProcess = $null
+  $status.Text = 'Prerequisite check timed out. Driver installation is disabled. Try Refresh checks.'
+ }
+})
 function Refresh-Status {
- $lines = @()
- $ff = Get-Command ffmpeg.exe -ErrorAction SilentlyContinue
- $lines += if ($ff) { 'FFmpeg: available on PATH.' } else { 'FFmpeg: not found on PATH. Install it below if needed.' }
- $winget = Get-Command winget.exe -ErrorAction SilentlyContinue
- $lines += if ($winget) { 'Windows Package Manager: available.' } else { 'Windows Package Manager: not found.' }
+ if ($script:checkProcess) { $install.Enabled = $false; return }
+ $script:driverCheckOk = $false; $install.Enabled = $false
+ $status.Text = 'Checking prerequisites...'
+ $scriptText = @'
+$ErrorActionPreference = 'Stop'
+$found = @(Get-CimInstance Win32_PnPEntity -Filter "PNPClass='Display'" -ErrorAction Stop | Where-Object { @($_.HardwareID | Where-Object { $_ -ieq 'Root\MttVDD' }).Count -gt 0 })
+$ff = Get-Command ffmpeg.exe -ErrorAction SilentlyContinue
+$ffLink = Join-Path $env:LOCALAPPDATA 'Microsoft\WinGet\Links\ffmpeg.exe'
+$winget = Get-Command winget.exe -ErrorAction SilentlyContinue
+$lines = @(
+ $(if ($ff -or (Test-Path -LiteralPath $ffLink) -or (Test-Path -LiteralPath 'tools\ffmpeg.exe')) {'FFmpeg: available.'} else {'FFmpeg: not found on PATH or in WinGet Links.'}),
+ $(if ($winget) {'Windows Package Manager: available.'} else {'Windows Package Manager: not found.'}),
+ $(if ($found.Count -eq 0) {'Virtual driver: no matching display device detected.'} elseif ($found.Count -eq 1) {"Virtual driver: existing device detected (status: $($found[0].Status)). Supported display modes still need checking."} else {'Virtual driver: multiple matching devices; installation is disabled.'})
+)
+[PSCustomObject]@{count=$found.Count; message=($lines -join "`r`n")} | ConvertTo-Json -Compress
+'@
+ $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($scriptText))
  try {
-  $matches = @()
-  foreach ($device in @(Get-PnpDevice -Class Display -ErrorAction Stop)) {
-   $ids = @(Get-PnpDeviceProperty -InstanceId $device.InstanceId -KeyName 'DEVPKEY_Device_HardwareIds' -ErrorAction Stop | ForEach-Object { $_.Data })
-   if (@($ids | Where-Object { $_ -ieq 'Root\MttVDD' }).Count) { $matches += $device }
-  }
-  if ($matches.Count -eq 1) { $lines += "Virtual driver: existing device detected (status: $($matches[0].Status)). Its supported display modes still need checking." }
-  elseif ($matches.Count -gt 1) { $lines += 'Virtual driver: multiple matching devices; installation is disabled.' }
-  else { $lines += 'Virtual driver: no matching display device detected.' }
-  $script:driverCount = $matches.Count; $script:driverCheckOk = $true
- } catch { $lines += "Virtual driver check failed: $($_.Exception.Message)"; $script:driverCheckOk = $false }
- $files = @('MttVDD.inf','MttVDD.cat','MttVDD.dll','nefconc.exe')
- $missing = @($files | Where-Object { -not (Test-Path -LiteralPath (Join-Path $dependencyDir $_)) })
- $lines += if ($missing.Count) { 'Driver files: not all downloaded.' } else { 'Driver files: present; integrity is checked again during installation.' }
- $status.Text = $lines -join "`r`n"
+  $info = New-Object Diagnostics.ProcessStartInfo
+  $info.FileName = $powerShell; $info.Arguments = "-NoProfile -NonInteractive -EncodedCommand $encoded"
+  $info.WorkingDirectory = $PSScriptRoot; $info.UseShellExecute = $false; $info.CreateNoWindow = $true; $info.WindowStyle = 'Hidden'
+  $info.RedirectStandardOutput = $true; $info.RedirectStandardError = $true
+  $script:checkProcess = [Diagnostics.Process]::Start($info)
+  $script:checkOutput = $script:checkProcess.StandardOutput.ReadToEndAsync()
+  $script:checkError = $script:checkProcess.StandardError.ReadToEndAsync()
+  $script:checkStarted = [DateTime]::UtcNow; $script:checkTimer.Start()
+ } catch { $status.Text = "Could not start prerequisite check: $($_.Exception.Message)" }
 }
 function Run-Action([string]$title, [string]$exe, [string]$arguments, [bool]$elevated = $false) {
  foreach ($b in $buttons) { $b.Enabled = $false }; $form.ControlBox = $false
@@ -106,7 +139,6 @@ function Run-Action([string]$title, [string]$exe, [string]$arguments, [bool]$ele
 $refresh.Add_Click({ Refresh-Status })
 $download.Add_Click({ Run-Action 'Driver file download' $powerShell "-NoProfile -ExecutionPolicy Bypass -File `"$(Join-Path $PSScriptRoot 'Get-Dependencies.ps1')`"" })
 $install.Add_Click({
- Refresh-Status
  if (-not $script:driverCheckOk -or $script:driverCount -ne 0) { [Windows.Forms.MessageBox]::Show('A matching driver exists or the check failed. No driver installation was attempted.','JungleDesktop setup') | Out-Null; return }
  if ([Windows.Forms.MessageBox]::Show('Install the verified virtual display driver? Windows will request administrator approval.','JungleDesktop setup','YesNo','Question') -ne 'Yes') { return }
  $args = "-NoProfile -ExecutionPolicy Bypass -File `"$(Join-Path $PSScriptRoot 'Install-Monitor.ps1')`" -Action Install -DependencyDir `"$dependencyDir`""
@@ -124,7 +156,6 @@ $ffmpeg.Add_Click({
 })
 $launch.Add_Click({ Start-Process -FilePath (Join-Path $PSScriptRoot 'JungleDesktop.exe') -WorkingDirectory $PSScriptRoot })
 $close.Add_Click({ $form.Close() })
-Refresh-Status
+$form.Add_Shown({ Refresh-Status })
+$form.Add_FormClosing({ if ($script:checkProcess) { $script:checkTimer.Stop(); try { $script:checkProcess.Kill() } catch {} } })
 [void]$form.ShowDialog()
-
-

@@ -53,4 +53,3 @@ def encode(image, rotation):
 def capture_one(screen, region, rotation):
     shot = screen.grab(region)
     return encode(Image.frombytes('RGB', shot.size, shot.rgb), rotation)
-

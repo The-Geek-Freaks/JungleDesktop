@@ -514,7 +514,7 @@ namespace JungleDesktop {
    if(!File.Exists(wizard)){MessageBox.Show("Setup-Wizard.ps1 was not found beside JungleDesktop.exe. Reinstall the application or consult the README.","JungleDesktop Setup",MessageBoxButtons.OK,MessageBoxIcon.Error);return;}
    try {
     string powershell=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System),@"WindowsPowerShell\v1.0\powershell.exe");
-    var info=new ProcessStartInfo(powershell,"-NoProfile -ExecutionPolicy Bypass -File \""+wizard+"\"");info.UseShellExecute=true;
+    var info=new ProcessStartInfo(powershell,"-NoProfile -ExecutionPolicy Bypass -File \""+wizard+"\"");info.UseShellExecute=false;info.CreateNoWindow=true;info.WorkingDirectory=AppDomain.CurrentDomain.BaseDirectory;
     if(Process.Start(info)==null)throw new IOException("Could not start PowerShell.");
    }catch(Exception e){MessageBox.Show("Could not start Setup: "+e.Message,"JungleDesktop Setup",MessageBoxButtons.OK,MessageBoxIcon.Error);}
   }

@@ -20,7 +20,7 @@ try:
         raise RuntimeError("Virtual display readiness timed out")
     line = process.stdout.readline()
     if not line:
-        raise RuntimeError(process.stderr.read(4096) or "No readiness result")
+        raise RuntimeError(process.stderr.read(16384) or "No readiness result")
     event = json.loads(line)
     if not event.get("ready"):
         raise RuntimeError(str(event))

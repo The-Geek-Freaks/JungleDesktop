@@ -27,6 +27,7 @@ Name: desktopicon; Description: "Create a desktop shortcut"; Flags: unchecked
 Name: autostart; Description: "Start JungleDesktop when I sign in (an existing shortcut is preserved)"; Flags: unchecked
 [Files]
 Source: "..\..\JungleDesktop.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\..\dist\SetupLauncher.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\..\Setup-Wizard.ps1"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\..\Get-Dependencies.ps1"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\..\Install-Monitor.ps1"; DestDir: "{app}"; Flags: ignoreversion
@@ -46,12 +47,12 @@ Source: "..\..\docs\*"; DestDir: "{app}\docs"; Flags: ignoreversion recursesubdi
 Source: "..\..\assets\*.png"; DestDir: "{app}\assets"; Flags: ignoreversion
 [Icons]
 Name: "{group}\JungleDesktop"; Filename: "{app}\JungleDesktop.exe"; WorkingDir: "{app}"
-Name: "{group}\Setup wizard"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File ""{app}\Setup-Wizard.ps1"""; WorkingDir: "{app}"
+Name: "{group}\Setup wizard"; Filename: "{app}\SetupLauncher.exe"; WorkingDir: "{app}"
 Name: "{group}\Uninstall JungleDesktop"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\JungleDesktop"; Filename: "{app}\JungleDesktop.exe"; WorkingDir: "{app}"; Tasks: desktopicon
 Name: "{userstartup}\JungleDesktop"; Filename: "{app}\JungleDesktop.exe"; Parameters: "--autostart --tray"; WorkingDir: "{app}"; Tasks: autostart; Check: ShouldCreateStartupShortcut
 [Run]
-Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File ""{app}\Setup-Wizard.ps1"""; Description: "Open the setup wizard to check and configure prerequisites"; Flags: postinstall nowait skipifsilent
+Filename: "{app}\SetupLauncher.exe"; Description: "Open the setup wizard to check and configure prerequisites"; Flags: postinstall nowait skipifsilent
 
 [Code]
 function ShouldCreateStartupShortcut: Boolean;
@@ -61,3 +62,4 @@ begin
   Result := not FileExists(ShortcutPath);
   if not Result then Log('Existing startup shortcut preserved: ' + ShortcutPath);
 end;
+
