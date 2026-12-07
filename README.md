@@ -10,7 +10,7 @@ Turn a supported Jungle Leopard USB display into extra desktop space for **Windo
 
 **[Download JungleDesktop 1.0.1](https://github.com/The-Geek-Freaks/JungleDesktop/releases/tag/v1.0.1)** · [Quick start](#quick-start) · [Compatibility and test status](#compatibility-and-test-status)
 
-**[Get the Jungle Leopard display on Amazon.de ↗](https://www.amazon.de/dp/B0G1YBL3GQ?tag=theg08-21)** — affiliate link. As an Amazon Associate, The Geek Freaks earns from qualifying purchases. A retail listing does not guarantee the tested hardware revision; check the model and firmware below.
+**[Get the Jungle Leopard display on Amazon.de ↗](https://www.amazon.de/dp/B0G1YBL3GQ)** — plain product link, no affiliate tag. A retail listing does not guarantee the tested hardware revision; check the model and firmware below.
 
 ## From a status panel to extra screen space
 
